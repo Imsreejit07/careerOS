@@ -4,130 +4,153 @@
 
 @layer base {
   :root {
-    /* Dark-mode-first. Tokens below are the dark theme as the default. */
-    --background: 240 10% 4%;
-    --foreground: 0 0% 98%;
+    /* Dark-mode-first. Custom luxury dark theme is the default. */
+    --background: 165 22% 3.7%;     /* #070b0a: deep luxury dark slate-green */
+    --foreground: 165 10% 98%;
 
-    --card: 240 8% 6%;
-    --card-foreground: 0 0% 98%;
+    --card: 165 20% 5%;
+    --card-foreground: 165 10% 98%;
 
-    --popover: 240 8% 6%;
-    --popover-foreground: 0 0% 98%;
+    --popover: 165 20% 5%;
+    --popover-foreground: 165 10% 98%;
 
-    --primary: 243 75% 59%;        /* indigo-500 */
-    --primary-end: 265 85% 65%;    /* violet-500 */
-    --primary-foreground: 0 0% 100%;
+    --primary: 152 57% 60%;         /* #5ed29c: primary green accent */
+    --primary-end: 152 70% 45%;     /* green-end */
+    --primary-foreground: 165 80% 5%;
 
-    --secondary: 240 6% 12%;
-    --secondary-foreground: 0 0% 98%;
+    --secondary: 165 10% 10%;
+    --secondary-foreground: 165 10% 98%;
 
-    --muted: 240 6% 12%;
-    --muted-foreground: 240 5% 65%;
+    --muted: 165 10% 10%;
+    --muted-foreground: 165 8% 62%;
 
-    --accent: 240 6% 14%;
-    --accent-foreground: 0 0% 98%;
+    --accent: 165 12% 12%;
+    --accent-foreground: 165 10% 98%;
 
     --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 98%;
 
-    --success: 160 84% 39%;
-    --success-foreground: 0 0% 100%;
+    --success: 152 57% 60%;
+    --success-foreground: 165 80% 5%;
 
     --warning: 38 92% 50%;
     --warning-foreground: 0 0% 10%;
 
-    --border: 240 6% 16%;
-    --input: 240 6% 16%;
-    --ring: 243 75% 65%;
+    --border: 165 15% 12%;
+    --input: 165 15% 12%;
+    --ring: 152 57% 65%;
 
-    --radius: 0.65rem;
+    --radius: 0.75rem;
   }
 
-  /* Optional light theme — toggled via .light on <html>. */
-  .light {
-    --background: 0 0% 100%;
-    --foreground: 240 10% 10%;
-    --card: 0 0% 100%;
-    --card-foreground: 240 10% 10%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 240 10% 10%;
-    --primary: 243 75% 59%;
-    --primary-end: 265 85% 65%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 240 5% 96%;
-    --secondary-foreground: 240 6% 10%;
-    --muted: 240 5% 96%;
-    --muted-foreground: 240 4% 46%;
-    --accent: 240 5% 94%;
-    --accent-foreground: 240 6% 10%;
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 0 0% 98%;
-    --success: 160 84% 30%;
-    --success-foreground: 0 0% 100%;
-    --warning: 38 92% 45%;
-    --warning-foreground: 0 0% 10%;
-    --border: 240 6% 90%;
-    --input: 240 6% 90%;
-    --ring: 243 75% 65%;
-  }
-
+  /* Keep base border configs */
   * {
     @apply border-border;
   }
 
   html {
     color-scheme: dark;
+    background-color: #070b0a;
   }
 
   body {
     @apply bg-background text-foreground antialiased;
     font-feature-settings: "rlig" 1, "calt" 1;
+    font-family: var(--font-sans), system-ui, sans-serif;
   }
 
   /* Custom scrollbar */
   ::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
+    width: 6px;
+    height: 6px;
   }
   ::-webkit-scrollbar-track {
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    @apply rounded-full bg-border;
+    @apply rounded-full bg-border/80;
   }
   ::-webkit-scrollbar-thumb:hover {
-    @apply bg-muted-foreground/40;
+    @apply bg-primary/20;
   }
 
   /* Selection */
   ::selection {
-    background: hsl(var(--primary) / 0.3);
+    background: hsl(var(--primary) / 0.25);
+    color: hsl(var(--foreground));
   }
 }
 
 @layer components {
-  /* Glassmorphism card */
+  /* Premium Glass surface styling */
+  .premium-glass {
+    background: rgba(255, 255, 255, 0.01) !important;
+    backdrop-filter: blur(4px) !important;
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.08) !important;
+  }
+
+  /* Sharp Luxury Border Overlay using pseudo-element mask-composite */
+  .luxury-border {
+    position: relative;
+  }
+  .luxury-border::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px; /* border thickness */
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.01) 100%);
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+
+  /* Glassmorphism legacy helper class */
   .glass {
-    @apply border border-border/60 bg-card/60 backdrop-blur-xl;
+    @apply border border-border/40 premium-glass;
   }
 
   /* Primary gradient text */
   .text-gradient {
-    @apply bg-gradient-primary bg-clip-text text-transparent;
+    background: linear-gradient(135deg, #ffffff 30%, #5ed29c 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
   }
 
-  /* Subtle dotted grid background for hero/empty states */
-  .bg-grid {
-    background-image: radial-gradient(
-      hsl(var(--muted-foreground) / 0.12) 1px,
-      transparent 1px
-    );
-    background-size: 22px 22px;
+  /* Glow system background effects */
+  .glow-container {
+    position: relative;
+    overflow: hidden;
+  }
+  .glow-effect {
+    position: absolute;
+    width: 400px;
+    height: 400px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(94, 210, 156, 0.1) 0%, rgba(6, 182, 212, 0.04) 50%, transparent 100%);
+    filter: blur(80px);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* Grid System - thin vertical lines (white/10 opacity) */
+  .grid-lines-bg {
+    position: relative;
+  }
+  .grid-lines-bg::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+    background-size: calc(33.333% - 0.333px) 100%;
+    pointer-events: none;
+    z-index: 1;
   }
 
   /* Skeleton shimmer */
   .skeleton {
-    @apply relative overflow-hidden rounded-md bg-muted/60;
+    @apply relative overflow-hidden rounded-md bg-muted/40;
   }
   .skeleton::after {
     @apply absolute inset-0 -translate-x-full;
@@ -135,10 +158,10 @@
     background-image: linear-gradient(
       90deg,
       transparent,
-      hsl(var(--muted-foreground) / 0.08),
+      hsl(var(--muted-foreground) / 0.05),
       transparent
     );
-    animation: shimmer 1.6s infinite;
+    animation: shimmer 1.8s infinite;
   }
 
   @keyframes shimmer {

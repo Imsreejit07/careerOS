@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CareerOS Background Video</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #070b0a;
+      }
+
+      .stage {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        background:
+          radial-gradient(circle at center, rgba(94, 210, 156, 0.12), transparent 45%),
+          linear-gradient(135deg, #070b0a 0%, #08100d 50%, #070b0a 100%);
+      }
+
+      video {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        opacity: 0.55;
+      }
+
+      .overlay {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(90deg, #070b0a 0%, rgba(7, 11, 10, 0.65) 50%, #070b0a 100%);
+      }
+
+      .overlay-bottom {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(0deg, #070b0a 0%, rgba(7, 11, 10, 0.4) 55%, transparent 100%);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <video autoplay loop muted playsinline preload="auto">
+        <source src="/TensorPix%20-%20720.mp4" type="video/mp4" />
+      </video>
+      <div class="overlay"></div>
+      <div class="overlay-bottom"></div>
+    </div>
+  </body>
+</html>

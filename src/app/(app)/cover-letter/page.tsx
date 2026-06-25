@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { PenLine, Loader2, Copy, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,9 +10,10 @@ import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
 import { ErrorState } from "@/components/shared/error-state";
 import { UpgradePrompt } from "@/components/shared/upgrade-prompt";
 import { Badge } from "@/components/ui/badge";
-import { runAnalysis } from "@/actions/analyze";
+import { runAnalysis, getToolUsage } from "@/actions/analyze";
 import { copyToClipboard } from "@/lib/utils";
-import type { CoverLetterResult } from "@/types";
+import { UsageBanner } from "@/components/dashboard/usage-banner";
+import type { CoverLetterResult, UsageCheck } from "@/types";
 
 export default function CoverLetterPage() {
   const [jobDescription, setJobDescription] = useState("");
@@ -20,6 +21,16 @@ export default function CoverLetterPage() {
   const [result, setResult] = useState<CoverLetterResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [usage, setUsage] = useState<UsageCheck | null>(null);
+
+  const loadUsage = useCallback(async () => {
+    const res = await getToolUsage("cover_letter");
+    setUsage(res);
+  }, []);
+
+  useEffect(() => {
+    loadUsage();
+  }, [loadUsage]);
 
   async function handleGenerate() {
     if (!jobDescription.trim()) return;
@@ -33,6 +44,7 @@ export default function CoverLetterPage() {
     setLoading(false);
     if (res.success) {
       setResult(res.result as CoverLetterResult);
+      await loadUsage();
     } else {
       setError(res.error);
     }
@@ -49,15 +61,27 @@ export default function CoverLetterPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 animate-fade-in">
-      <div>
-        <h1 className="text-xl font-bold text-foreground">Cover Letter</h1>
-        <p className="text-sm text-muted-foreground">
-          Generate a tailored cover letter for any job posting.
-        </p>
+      <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+        <div>
+          <h1 className="text-xl font-bold text-foreground">Cover Letter</h1>
+          <p className="text-sm text-muted-foreground">
+            Generate a tailored cover letter for any job posting.
+          </p>
+        </div>
       </div>
 
+      {usage && <UsageBanner usage={usage} toolLabel="cover letters" />}
+
       {!result && !error && !loading && (
-        <Card className="glass">
+        usage && !usage.allowed ? (
+          <UpgradePrompt
+            variant="card"
+            title="Cover Letter Generation Limit Reached"
+            description="You have used both of your free cover letter generations. Upgrade to unlock infinite AI tailored cover letters and resume tailors."
+            trigger="limit_reached"
+          />
+        ) : (
+          <Card className="glass">
           <CardContent className="space-y-4 p-6">
             <div className="space-y-2">
               <Label htmlFor="jd">Job Description</Label>
@@ -75,6 +99,7 @@ export default function CoverLetterPage() {
             </Button>
           </CardContent>
         </Card>
+        )
       )}
 
       {loading && <LoadingSkeleton label="Writing your cover letter…" />}

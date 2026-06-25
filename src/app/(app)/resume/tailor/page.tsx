@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Wand2, Loader2, Copy, Check } from "lucide-react";
+import { useState, useEffect, useCallback } from "react";
+import { Wand2, Copy, Check, Download, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -10,10 +10,11 @@ import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
 import { ErrorState } from "@/components/shared/error-state";
 import { UpgradePrompt } from "@/components/shared/upgrade-prompt";
 import { Badge } from "@/components/ui/badge";
-import { runAnalysis } from "@/actions/analyze";
+import { runAnalysis, getToolUsage } from "@/actions/analyze";
 import { listResumes } from "@/actions/resume";
 import { copyToClipboard } from "@/lib/utils";
-import type { ResumeTailoringResult, Resume } from "@/types";
+import { UsageBanner } from "@/components/dashboard/usage-banner";
+import type { ResumeTailoringResult, Resume, UsageCheck } from "@/types";
 
 export default function ResumeTailoringPage() {
   const [resumes, setResumes] = useState<Resume[]>([]);
@@ -22,13 +23,19 @@ export default function ResumeTailoringPage() {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<ResumeTailoringResult | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [loaded, setLoaded] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [usage, setUsage] = useState<UsageCheck | null>(null);
 
-  // Load resumes on mount
-  if (!loaded) {
-    listResumes().then(setResumes).finally(() => setLoaded(true));
-  }
+  const loadUsage = useCallback(async () => {
+    const res = await getToolUsage("resume_tailoring");
+    setUsage(res);
+  }, []);
+
+  // Load resumes and usage on mount
+  useEffect(() => {
+    listResumes().then(setResumes);
+    loadUsage();
+  }, [loadUsage]);
 
   async function handleTailor() {
     if (!jobDescription.trim()) return;
@@ -43,6 +50,7 @@ export default function ResumeTailoringPage() {
     setLoading(false);
     if (res.success) {
       setResult(res.result as ResumeTailoringResult);
+      await loadUsage();
     } else {
       setError(res.error);
     }
@@ -57,8 +65,21 @@ export default function ResumeTailoringPage() {
     }
   }
 
+  function handleDownload() {
+    if (!result) return;
+    const blob = new Blob([result.atsFriendlyVersion], { type: "text/markdown" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "tailored_resume.md";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
   return (
-    <div className="mx-auto max-w-4xl space-y-6 animate-fade-in">
+    <div className="mx-auto max-w-4xl space-y-6 animate-fade-in text-foreground">
       <div>
         <h1 className="text-xl font-bold text-foreground">Resume Tailoring</h1>
         <p className="text-sm text-muted-foreground">
@@ -66,8 +87,18 @@ export default function ResumeTailoringPage() {
         </p>
       </div>
 
+      {usage && <UsageBanner usage={usage} toolLabel="resume tailors" />}
+
       {!result && !error && !loading && (
-        <Card className="glass">
+        usage && !usage.allowed ? (
+          <UpgradePrompt
+            variant="card"
+            title="Resume Tailor Limit Reached"
+            description="You have used both of your free resume tailorings. Upgrade to Pro monthly or Lifetime access to unlock infinite resume tailoring and ATS optimizations."
+            trigger="limit_reached"
+          />
+        ) : (
+          <Card className="glass">
           <CardContent className="space-y-4 p-6">
             {resumes.length > 0 && (
               <div className="space-y-2">
@@ -75,7 +106,7 @@ export default function ResumeTailoringPage() {
                 <select
                   value={selectedResumeId}
                   onChange={(e) => setSelectedResumeId(e.target.value)}
-                  className="flex h-10 w-full rounded-md border border-input bg-background/40 px-3 py-2 text-sm"
+                  className="flex h-10 w-full rounded-md border border-input bg-background/40 px-3 py-2 text-sm text-foreground outline-none transition hover:border-primary/40 focus:border-primary"
                 >
                   <option value="">— No resume selected —</option>
                   {resumes.map((r) => (
@@ -97,11 +128,12 @@ export default function ResumeTailoringPage() {
               />
             </div>
             <Button onClick={handleTailor} disabled={!jobDescription.trim()}>
-              <Wand2 className="h-4 w-4" />
+              <Wand2 className="h-4 w-4 mr-2" />
               Tailor Resume
             </Button>
           </CardContent>
         </Card>
+        )
       )}
 
       {loading && <LoadingSkeleton label="Tailoring your resume…" />}
@@ -121,22 +153,64 @@ export default function ResumeTailoringPage() {
             </CardContent>
           </Card>
 
-          {/* Tailored bullets */}
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">Key Experience Bullets</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ul className="space-y-2">
-                {result.tailoredBullets.map((b, i) => (
-                  <li key={i} className="flex items-start gap-2 text-sm">
-                    <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
-                    <span className="text-foreground/90">{b}</span>
-                  </li>
+          {/* Bullet Point Diff View */}
+          {result.bulletDiffs && result.bulletDiffs.length > 0 ? (
+            <Card className="glass border-border">
+              <CardHeader className="pb-3 border-b border-border/40">
+                <CardTitle className="text-base flex items-center gap-1.5 font-bold">
+                  <Sparkles className="h-4 w-4 text-primary" />
+                  Bullet Point Diff View
+                </CardTitle>
+                <p className="text-xs text-muted-foreground">
+                  Review how experience items have been optimized using the Action Verb + Task + Metric structure.
+                </p>
+              </CardHeader>
+              <CardContent className="p-4 space-y-4">
+                {result.bulletDiffs.map((diff, i) => (
+                  <div key={i} className="border border-border/50 rounded-lg overflow-hidden bg-background/20 p-4 space-y-3">
+                    <div className="grid gap-4 md:grid-cols-2">
+                      {/* Original bullet */}
+                      <div className="rounded-lg bg-red-500/5 border border-red-500/10 p-3 space-y-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-rose-400">Original Bullet {i + 1}</span>
+                        <p className="text-xs text-foreground/80 leading-relaxed">{diff.original}</p>
+                      </div>
+                      
+                      {/* Tailored bullet */}
+                      <div className="rounded-lg bg-emerald-500/5 border border-emerald-500/10 p-3 space-y-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">Tailored Bullet {i + 1}</span>
+                        <p className="text-xs text-foreground leading-relaxed font-medium">{diff.tailored}</p>
+                      </div>
+                    </div>
+                    
+                    {/* Rationale explanation */}
+                    <div className="flex items-start gap-2 bg-blue-500/5 border border-blue-500/10 p-2.5 rounded text-xs text-muted-foreground">
+                      <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-blue-500/10 text-[10px] text-blue-400">💡</span>
+                      <p className="leading-relaxed">
+                        <strong className="text-foreground/90">Rationale:</strong> {diff.reason}
+                      </p>
+                    </div>
+                  </div>
                 ))}
-              </ul>
-            </CardContent>
-          </Card>
+              </CardContent>
+            </Card>
+          ) : (
+            /* Key Experience Bullets fallback */
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base">Key Experience Bullets</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ul className="space-y-2">
+                  {result.tailoredBullets.map((b, i) => (
+                    <li key={i} className="flex items-start gap-2 text-sm">
+                      <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+                      <span className="text-foreground/90">{b}</span>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+          )}
 
           {/* Keywords added */}
           <Card>
@@ -152,32 +226,40 @@ export default function ResumeTailoringPage() {
             </CardContent>
           </Card>
 
-          {/* Changes explained */}
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">Changes Explained</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ul className="space-y-3">
-                {result.changesExplained.map((c, i) => (
-                  <li key={i} className="space-y-1">
-                    <p className="text-sm font-medium text-foreground">{c.change}</p>
-                    <p className="text-xs text-muted-foreground">{c.reason}</p>
-                  </li>
-                ))}
-              </ul>
-            </CardContent>
-          </Card>
+          {/* Changes explained fallback (only if bulletDiffs was empty) */}
+          {(!result.bulletDiffs || result.bulletDiffs.length === 0) && (
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base">Changes Explained</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ul className="space-y-3">
+                  {result.changesExplained.map((c, i) => (
+                    <li key={i} className="space-y-1">
+                      <p className="text-sm font-medium text-foreground">{c.change}</p>
+                      <p className="text-xs text-muted-foreground">{c.reason}</p>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+          )}
 
           {/* ATS-friendly version */}
           <Card>
             <CardHeader className="pb-3">
               <div className="flex items-center justify-between">
                 <CardTitle className="text-base">ATS-Friendly Version</CardTitle>
-                <Button variant="outline" size="sm" onClick={handleCopy}>
-                  {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                  {copied ? "Copied!" : "Copy"}
-                </Button>
+                <div className="flex items-center gap-2">
+                  <Button variant="outline" size="sm" onClick={handleCopy}>
+                    {copied ? <Check className="h-4 w-4 mr-1.5" /> : <Copy className="h-4 w-4 mr-1.5" />}
+                    {copied ? "Copied!" : "Copy"}
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={handleDownload}>
+                    <Download className="h-4 w-4 mr-1.5" />
+                    Download (.md)
+                  </Button>
+                </div>
               </div>
             </CardHeader>
             <CardContent>

@@ -235,3 +235,49 @@ export async function deleteResume(resumeId: string): Promise<boolean> {
   await supabase.from("resumes").delete().eq("id", resumeId);
   return true;
 }
+
+/**
+ * Save a copy-pasted resume to the database.
+ */
+export async function savePastedResume(
+  text: string,
+  fileName = "Pasted Resume.txt"
+): Promise<{ success: true; resumeId: string } | { success: false; error: string }> {
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { success: false, error: "Not authenticated." };
+
+  if (!text || text.trim().length < 50) {
+    return { success: false, error: "Text too short. Please paste a complete resume." };
+  }
+
+  // Use a pseudo path for the manual resume since it's not stored in supabase storage buckets
+  const storagePath = `manual/${user.id}/${Date.now()}-pasted.txt`;
+  
+  const { data: resume, error } = await supabase
+    .from("resumes")
+    .insert({
+      user_id: user.id,
+      storage_path: storagePath,
+      file_name: fileName,
+      raw_text: text,
+      file_size: Buffer.byteLength(text),
+    })
+    .select("id")
+    .single();
+
+  if (error || !resume) {
+    return { success: false, error: "Failed to save manual resume." };
+  }
+
+  await track({
+    event: AnalyticsEvents.RESUME_UPLOADED,
+    userId: user.id,
+    properties: { file_name: fileName, is_pasted: true },
+  });
+
+  return { success: true, resumeId: resume.id };
+}
+

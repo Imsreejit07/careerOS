@@ -2,13 +2,34 @@
 
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { aiToolRunner } from "@/lib/ai/tools";
+import { runJobMatchAnalysis, parseResumeProfile } from "@/lib/matcher";
 import { canUseTool, recordUsage } from "@/lib/usage";
 import { track, AnalyticsEvents } from "@/lib/analytics";
-import { AIError } from "@/lib/ai/gemini";
 import { hashInput } from "@/lib/utils";
-import type { AnalysisType, AnalysisResult, Resume } from "@/types";
+import type { AnalysisType, AnalysisResult, Resume, ParsedProfileResult } from "@/types";
 import type { Json } from "@/types/database";
 
+/**
+ * Parses resume metadata for the job-match profile sidebar (pure TS, Vercel-safe).
+ */
+export async function parseResumeWithNlp(resumeId: string): Promise<ParsedProfileResult | null> {
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return null;
+
+  const { data: resume } = await supabase
+    .from("resumes")
+    .select("raw_text")
+    .eq("id", resumeId)
+    .eq("user_id", user.id)
+    .single();
+
+  if (!resume?.raw_text) return null;
+
+  return parseResumeProfile(resume.raw_text);
+}
 
 // ============================================================================
 // Generic AI analysis server action. Every tool page (job match, cover letter,
@@ -20,6 +41,7 @@ export async function runAnalysis(args: {
   resumeId?: string;
   jobDescription?: string;
   profileText?: string;
+  customResumeText?: string;
 }): Promise<
   | { success: true; analysisId: string; result: AnalysisResult }
   | { success: false; error: string }
@@ -30,7 +52,6 @@ export async function runAnalysis(args: {
   } = await supabase.auth.getUser();
   if (!user) return { success: false, error: "Not authenticated." };
 
-  // Check usage
   const usage = await canUseTool(args.type);
   if (!usage.allowed) {
     return {
@@ -39,9 +60,8 @@ export async function runAnalysis(args: {
     };
   }
 
-  // Build inputs for AI
-  let resumeText = "";
-  if (args.resumeId) {
+  let resumeText = args.customResumeText || "";
+  if (!resumeText && args.resumeId) {
     const { data: resume } = await supabase
       .from("resumes")
       .select("raw_text")
@@ -51,22 +71,52 @@ export async function runAnalysis(args: {
     resumeText = (resume as { raw_text: string | null } | null)?.raw_text || "";
   }
 
-  // Run AI
+  const parts: string[] = [args.type];
+  if (resumeText) parts.push(resumeText);
+  if (args.jobDescription) parts.push(args.jobDescription);
+  if (args.profileText) parts.push(args.profileText);
+  const inputHash = await hashInput(...parts);
+
+  // DB-level Caching check to prevent 429 API rate limits on identical inputs
   try {
-    const result = await aiToolRunner[args.type]({
-      resumeText,
-      jobDescription: args.jobDescription,
-      profileText: args.profileText,
-    });
+    const { data: cachedAnalysis } = await supabase
+      .from("analyses")
+      .select("id, result")
+      .eq("user_id", user.id)
+      .eq("type", args.type)
+      .eq("input_hash", inputHash)
+      .maybeSingle();
 
-    // Build input hash for deduping
-    const parts: string[] = [args.type];
-    if (resumeText) parts.push(resumeText);
-    if (args.jobDescription) parts.push(args.jobDescription);
-    if (args.profileText) parts.push(args.profileText);
-    const inputHash = await hashInput(...parts);
+    if (cachedAnalysis) {
+      await recordUsage(args.type);
+      await track({
+        event: AnalyticsEvents.ANALYSIS_RUN,
+        userId: user.id,
+        properties: { tool: args.type, cached: true },
+      });
+      return {
+        success: true,
+        analysisId: cachedAnalysis.id,
+        result: cachedAnalysis.result as unknown as AnalysisResult,
+      };
+    }
+  } catch (cacheErr) {
+    console.warn("Failed to retrieve cached analysis, falling back to fresh generation:", cacheErr);
+  }
 
-    // Persist
+  try {
+    let result: AnalysisResult;
+
+    if (args.type === "job_match") {
+      result = runJobMatchAnalysis(resumeText, args.jobDescription || "");
+    } else {
+      result = await aiToolRunner[args.type]({
+        resumeText,
+        jobDescription: args.jobDescription,
+        profileText: args.profileText,
+      });
+    }
+
     const { data: analysis, error } = await supabase
       .from("analyses")
       .insert({
@@ -84,30 +134,21 @@ export async function runAnalysis(args: {
       return { success: false, error: "Failed to save result." };
     }
 
-    // Record usage
     await recordUsage(args.type);
     await track({
       event: AnalyticsEvents.ANALYSIS_RUN,
       userId: user.id,
-      properties: { tool: args.type },
+      properties: { tool: args.type, cached: false },
     });
 
     return { success: true, analysisId: analysis.id, result };
   } catch (err) {
     const msg =
-      err instanceof AIError ? err.message : "Analysis failed. Please try again.";
-    await track({
-      event: AnalyticsEvents.ANALYSIS_FAILED,
-      userId: user.id,
-      properties: { tool: args.type, error: msg },
-    });
+      err instanceof Error ? err.message : "Analysis failed. Please try again.";
     return { success: false, error: msg };
   }
 }
 
-/**
- * Get a user's resumes (for the resume selector dropdown in tool pages).
- */
 export async function getUserResumes(): Promise<Pick<Resume, "id" | "file_name" | "created_at">[]> {
   const supabase = await createSupabaseServerClient();
   const {
@@ -121,4 +162,8 @@ export async function getUserResumes(): Promise<Pick<Resume, "id" | "file_name" 
     .eq("user_id", user.id)
     .order("created_at", { ascending: false });
   return (data as Pick<Resume, "id" | "file_name" | "created_at">[]) || [];
+}
+
+export async function getToolUsage(tool: AnalysisType) {
+  return await canUseTool(tool);
 }

@@ -95,12 +95,26 @@ export interface JobMatchResult {
   improvements: { area: string; suggestion: string }[];
 }
 
+export interface BulletDiff {
+  original: string;
+  tailored: string;
+  reason: string;
+}
+
 export interface ResumeTailoringResult {
   tailoredSummary: string;
   tailoredBullets: string[];
   addedKeywords: string[];
   changesExplained: { change: string; reason: string }[];
+  bulletDiffs: BulletDiff[];
   atsFriendlyVersion: string;
+}
+
+export interface ParsedProfileResult {
+  name: string;
+  title: string;
+  years_experience: number;
+  skills: string[];
 }
 
 export interface CoverLetterResult {
@@ -120,6 +134,13 @@ export interface LinkedInResult {
   about: string;
   recommendedSkills: string[];
   improvementTips: string[];
+  optimizedExperience?: {
+    company: string;
+    title: string;
+    original: string;
+    optimized: string;
+    metricsAdded: boolean;
+  }[];
 }
 
 export type AnalysisResult =

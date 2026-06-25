@@ -15,36 +15,32 @@ interface UsageBannerProps {
  * - used == limit - 1 → soft warning.
  * - otherwise → subtle remaining count.
  */
-export function UsageBanner({ usage, toolLabel = "uses" }: UsageBannerProps) {
+export function UsageBanner({ usage, toolLabel = "analyses" }: UsageBannerProps) {
   if (usage.plan !== "free") return null;
 
   const { used, monthly_limit: limit } = usage;
+  const remaining = Math.max(0, limit - used);
 
   if (used >= limit) {
     return (
       <div className="mb-4">
         <UpgradePrompt
           variant="banner"
-          title={`You've used all ${limit} free ${toolLabel} this month`}
+          title={`You've used all ${limit} free ${toolLabel}`}
           trigger="limit_reached"
         />
       </div>
     );
   }
 
-  if (used === limit - 1) {
-    return (
-      <div className="mb-4 flex items-center gap-2 rounded-lg border border-warning/30 bg-warning/5 px-4 py-2.5 text-sm">
-        <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />
-        <span className="text-foreground">1 free use remaining this month.</span>
-        <UpgradePrompt variant="inline" trigger="nearly_exhausted" />
-      </div>
-    );
-  }
-
   return (
-    <div className="mb-3 px-1 text-xs text-muted-foreground">
-      {limit - used} free {toolLabel} remaining this month
+    <div className="mb-4 flex flex-col gap-1.5 p-3 rounded-lg border border-white/5 bg-white/[0.02] text-xs font-semibold text-neutral-300">
+      <div className="flex items-center justify-between">
+        <span>{remaining} of {limit} free {toolLabel} remaining</span>
+        {remaining === 1 && (
+          <UpgradePrompt variant="inline" trigger="nearly_exhausted" title="Upgrade to Pro" className="text-[10px]" />
+        )}
+      </div>
     </div>
   );
 }

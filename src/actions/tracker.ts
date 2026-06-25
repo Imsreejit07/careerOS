@@ -14,9 +14,9 @@ const createSchema = z.object({
   company: z.string().min(1, "Company is required.").max(200),
   role: z.string().min(1, "Role is required.").max(200),
   status: z.enum(["saved", "applied", "oa", "interview", "offer", "rejected"]).optional(),
-  url: z.string().max(500).optional(),
-  notes: z.string().max(2000).optional(),
-  applied_at: z.string().optional(),
+  url: z.string().max(500).nullable().optional(),
+  notes: z.string().max(2000).nullable().optional(),
+  applied_at: z.string().nullable().optional(),
 });
 
 export async function createApplication(formData: FormData): Promise<
@@ -85,6 +85,28 @@ export async function updateApplicationStatus(
     userId: user.id,
     properties: { id, status },
   });
+
+  revalidatePath("/tracker");
+  return true;
+}
+
+export async function updateApplicationNotes(
+  id: string,
+  notes: string
+): Promise<boolean> {
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return false;
+
+  const { error } = await supabase
+    .from("applications")
+    .update({ notes })
+    .eq("id", id)
+    .eq("user_id", user.id);
+
+  if (error) return false;
 
   revalidatePath("/tracker");
   return true;

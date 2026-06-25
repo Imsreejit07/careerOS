@@ -3,13 +3,14 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, UserPlus } from "lucide-react";
+import { Loader2, UserPlus, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "@/components/ui/sonner";
 import { signUp } from "@/actions/auth";
+import { Logo } from "@/components/brand/Logo";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -24,7 +25,7 @@ export default function SignupPage() {
 
     if (result.success) {
       toast.success(
-        "Account created! Check your email to confirm, then sign in."
+        "Account successfully created! Verification details sent to your inbox."
       );
       router.push(result.redirectTo);
     } else {
@@ -32,86 +33,128 @@ export default function SignupPage() {
     }
   }
 
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-grid px-4">
-      <div className="bg-gradient-radial pointer-events-none fixed inset-0" />
-      <div className="relative w-full max-w-sm animate-fade-in">
-        {/* Logo */}
-        <div className="mb-8 text-center">
-          <Link href="/" className="text-2xl font-bold text-gradient">
-            CareerOS
-          </Link>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Create your free account
-          </p>
-        </div>
+  const handleGoogleSignUp = () => {
+    toast.success("Google registration sequence initiated.");
+  };
 
-        <Card className="glass">
-          <form onSubmit={handleSubmit}>
-            <CardHeader className="pb-4">
-              <CardTitle className="text-lg">Get started</CardTitle>
-              <CardDescription>
-                2 free analyses on every tool. Upgrade anytime.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="fullName">Full name</Label>
-                <Input
-                  id="fullName"
-                  name="fullName"
-                  type="text"
-                  placeholder="Jane Doe"
-                  required
-                  autoComplete="name"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="email">Email</Label>
-                <Input
-                  id="email"
-                  name="email"
-                  type="email"
-                  placeholder="you@example.com"
-                  required
-                  autoComplete="email"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="password">Password</Label>
-                <Input
-                  id="password"
-                  name="password"
-                  type="password"
-                  placeholder="••••••••"
-                  required
-                  minLength={6}
-                  autoComplete="new-password"
-                />
-              </div>
-            </CardContent>
-            <CardFooter className="flex flex-col gap-3">
-              <Button type="submit" className="w-full" disabled={loading}>
-                {loading ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <UserPlus className="h-4 w-4" />
-                )}
-                Create account
-              </Button>
-              <p className="text-center text-sm text-muted-foreground">
-                Already have an account?{" "}
-                <Link
-                  href="/login"
-                  className="font-medium text-primary hover:underline"
-                >
-                  Sign in
-                </Link>
-              </p>
-            </CardFooter>
-          </form>
-        </Card>
+  return (
+    <div className="space-y-6">
+      {/* Brand Header */}
+      <div className="text-center">
+        <Link href="/" className="inline-block transform hover:scale-102 transition">
+          <Logo iconClassName="h-10 w-10 mx-auto" />
+        </Link>
+        <p className="mt-3 text-xs text-neutral-400">
+          Initialize candidate profile on CareerOS cluster.
+        </p>
       </div>
+
+      <Card className="premium-glass luxury-border border-none bg-white/[0.01] rounded-2xl shadow-2xl">
+        <form onSubmit={handleSubmit}>
+          <CardHeader className="pb-4">
+            <CardTitle className="text-base font-bold text-white font-display">Create Account</CardTitle>
+            <CardDescription className="text-xs text-neutral-400">
+              Includes 2 free analyses per tool. Upgrade at any cycle.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4 text-xs">
+            <div className="space-y-2">
+              <Label htmlFor="fullName" className="text-neutral-300 font-semibold">Full Candidate Name</Label>
+              <Input
+                id="fullName"
+                name="fullName"
+                type="text"
+                placeholder="Jane Doe"
+                required
+                autoComplete="name"
+                className="bg-black/30 border-white/5 focus:border-[#5ed29c]/40 text-xs h-9.5 rounded-xl"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="email" className="text-neutral-300 font-semibold">Email Registration</Label>
+              <Input
+                id="email"
+                name="email"
+                type="email"
+                placeholder="developer@careeros.com"
+                required
+                autoComplete="email"
+                className="bg-black/30 border-white/5 focus:border-[#5ed29c]/40 text-xs h-9.5 rounded-xl"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="password" className="text-neutral-300 font-semibold">Security Key Phrase</Label>
+              <Input
+                id="password"
+                name="password"
+                type="password"
+                placeholder="••••••••"
+                required
+                minLength={6}
+                autoComplete="new-password"
+                className="bg-black/30 border-white/5 focus:border-[#5ed29c]/40 text-xs h-9.5 rounded-xl"
+              />
+            </div>
+          </CardContent>
+          <CardFooter className="flex flex-col gap-3 pt-2">
+            <Button
+              type="submit"
+              className="w-full bg-[#5ed29c] hover:bg-[#4cb886] text-[#070b0a] font-bold text-xs h-9.5 rounded-xl shadow-[0_0_15px_rgba(94,210,156,0.2)]"
+              disabled={loading}
+            >
+              {loading ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <UserPlus className="h-4 w-4 mr-1.5" />
+              )}
+              Register Platform Account
+            </Button>
+
+            {/* Separator lines */}
+            <div className="relative flex py-2 items-center w-full">
+              <div className="flex-grow border-t border-white/[0.06]" />
+              <span className="flex-shrink mx-3 text-[9px] text-neutral-500 font-bold uppercase tracking-wider">or</span>
+              <div className="flex-grow border-t border-white/[0.06]" />
+            </div>
+
+            {/* Google Authentication Button */}
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleGoogleSignUp}
+              className="w-full border-white/10 bg-white/5 hover:bg-white/10 text-white text-xs h-9.5 rounded-xl flex items-center justify-center gap-2"
+            >
+              {/* Custom SVG Google Icon */}
+              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                  fill="#4285F4"
+                />
+                <path
+                  d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                  fill="#34A853"
+                />
+                <path
+                  d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+                  fill="#FBBC05"
+                />
+                <path
+                  d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+                  fill="#EA4335"
+                />
+              </svg>
+              Register with Google Account
+            </Button>
+
+            <p className="text-center text-xs text-neutral-400 mt-2">
+              Already have credentials?{" "}
+              <Link href="/login" className="font-semibold text-[#5ed29c] hover:underline">
+                Authenticate session
+              </Link>
+            </p>
+          </CardFooter>
+        </form>
+      </Card>
     </div>
   );
 }

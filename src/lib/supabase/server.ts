@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database";
+import { cache } from "react";
 
 /**
  * Supabase client for Server Components and Server Actions.
@@ -32,6 +33,31 @@ export async function createSupabaseServerClient(): Promise<SupabaseClient<Datab
 }
 
 /**
+ * Request-cached auth user fetch.
+ * Sharing auth.getUser check across all Server Components in a single request tree.
+ */
+export const getCachedAuthUser = cache(async () => {
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  return user;
+});
+
+/**
+ * Request-cached profile row fetch.
+ */
+export const getCachedProfile = cache(async (userId: string) => {
+  const supabase = await createSupabaseServerClient();
+  const { data } = await supabase
+    .from("profiles")
+    .select("*")
+    .eq("id", userId)
+    .single();
+  return data;
+});
+
+/**
  * Supabase client using the service-role key. Bypasses RLS.
  * ONLY use server-side for operations like Stripe webhook handling.
  */
@@ -41,4 +67,5 @@ export function createSupabaseAdminClient(): SupabaseClient<Database> {
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
   );
 }
+
 

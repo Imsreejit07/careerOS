@@ -14,6 +14,7 @@ import {
   Search,
   MessageSquare,
   ClipboardList,
+  Sparkles,
 } from "lucide-react";
 import { cn, formatDate, timeAgo } from "@/lib/utils";
 import type { ResumeAnalysisResult } from "@/types";
@@ -34,128 +35,135 @@ export default async function AnalysisResultPage({ params }: PageProps) {
   const result = analysis.result as unknown as ResumeAnalysisResult;
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 animate-fade-in">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-foreground">Resume Analysis</h1>
-          <p className="text-sm text-muted-foreground">
-            Analyzed {timeAgo(analysis.created_at)}
-          </p>
-        </div>
+    <div className="mx-auto max-w-4xl space-y-8 animate-fade-in text-neutral-200 px-1">
+      {/* Top Title Section */}
+      <div>
+        <span className="text-[10px] font-bold tracking-widest text-[#5ed29c] uppercase bg-[#5ed29c]/10 border border-[#5ed29c]/20 px-2.5 py-1 rounded">
+          DIAGNOSTIC REPORT
+        </span>
+        <h1 className="text-2xl font-extrabold tracking-tight text-white font-display mt-2">
+          ATS Diagnostics Log
+        </h1>
+        <p className="text-xs text-neutral-400 mt-1">
+          Analyzed {timeAgo(analysis.created_at)} · Compiled by Gemini LLM Console.
+        </p>
       </div>
 
-      {/* Score rings */}
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Card className="glass">
-          <CardContent className="flex flex-col items-center gap-3 p-6">
+      {/* Score Rings (Gauges) Grid */}
+      <div className="grid gap-6 sm:grid-cols-2">
+        <Card className="premium-glass luxury-border border-none bg-white/[0.01] rounded-2xl">
+          <CardContent className="flex flex-col items-center gap-4 p-6.5">
             <ScoreRing score={result.atsScore} label="ATS Score" size={140} />
-            <div className="text-center">
-              <h2 className="text-base font-semibold text-foreground">
-                ATS Compatibility
+            <div className="text-center space-y-1.5">
+              <h2 className="text-sm font-bold text-white font-display">
+                ATS Format Compatibility
               </h2>
-              <p className="mt-1 text-xs text-muted-foreground">
+              <p className="text-[11px] text-neutral-400 leading-normal max-w-xs mx-auto">
                 {result.atsScore >= 80
-                  ? "Well-optimized for applicant tracking systems."
+                  ? "Highly optimized for layout, headers, and section structure parsing."
                   : result.atsScore >= 60
-                    ? "Some ATS issues detected. See fixes below."
-                    : "Significant ATS barriers. Prioritize these fixes."}
+                    ? "Minor structural warnings. Adjusting section headers is recommended."
+                    : "Significant parsing obstacles. Prioritize reconstruction immediately."}
               </p>
             </div>
           </CardContent>
         </Card>
-        <Card className="glass">
-          <CardContent className="flex flex-col items-center gap-3 p-6">
+
+        <Card className="premium-glass luxury-border border-none bg-white/[0.01] rounded-2xl">
+          <CardContent className="flex flex-col items-center gap-4 p-6.5">
             <ScoreRing score={result.healthScore} label="Health" size={140} />
-            <div className="text-center">
-              <h2 className="text-base font-semibold text-foreground">
-                Resume Health
+            <div className="text-center space-y-1.5">
+              <h2 className="text-sm font-bold text-white font-display">
+                Resume Health Index
               </h2>
-              <p className="mt-1 text-xs text-muted-foreground">
+              <p className="text-[11px] text-neutral-400 leading-normal max-w-xs mx-auto">
                 {result.healthScore >= 80
-                  ? "Strong overall. Minor tweaks could push it higher."
+                  ? "Strong impact metrics, concise experience, and active language structures."
                   : result.healthScore >= 60
-                    ? "Decent foundation. Several areas to strengthen."
-                    : "Needs significant improvement. Follow the plan."}
+                    ? "Foundation is solid. Expand on quantifiable results and project scale."
+                    : "Lacks metrics or detail. Revise bullets to follow action verb structures."}
               </p>
             </div>
           </CardContent>
         </Card>
       </div>
 
-      {/* Summary */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="flex items-center gap-2 text-base">
-            <MessageSquare className="h-4 w-4 text-primary" />
-            Recruiter Feedback
+      {/* Recruiter Feedback */}
+      <Card className="premium-glass luxury-border border-none bg-white/[0.01] rounded-2xl">
+        <CardHeader className="pb-3 border-b border-white/5">
+          <CardTitle className="flex items-center gap-2 text-xs font-bold tracking-wider text-neutral-400 uppercase">
+            <MessageSquare className="h-4 w-4 text-[#5ed29c]" />
+            RECRUITER FEEDBACK & SYNTHESIS
           </CardTitle>
         </CardHeader>
-        <CardContent>
-          <p className="text-sm leading-relaxed text-foreground/90 whitespace-pre-wrap">
+        <CardContent className="pt-4 space-y-3.5">
+          <p className="text-xs leading-relaxed text-neutral-300 whitespace-pre-wrap font-sans">
             {result.recruiterFeedback}
           </p>
-          <p className="mt-3 text-sm leading-relaxed text-foreground/70">
+          <Separator className="bg-white/5" />
+          <p className="text-xs leading-relaxed text-neutral-400 italic">
             {result.summary}
           </p>
         </CardContent>
       </Card>
 
-      {/* Strengths + Weaknesses side by side */}
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <CheckCircle2 className="h-4 w-4 text-success" />
-              Strengths
+      {/* Strengths & Weaknesses Side by Side */}
+      <div className="grid gap-6 sm:grid-cols-2">
+        {/* Strengths */}
+        <Card className="premium-glass luxury-border border-none bg-white/[0.01] rounded-2xl">
+          <CardHeader className="pb-3 border-b border-white/5">
+            <CardTitle className="flex items-center gap-2 text-xs font-bold tracking-wider text-neutral-400 uppercase">
+              <CheckCircle2 className="h-4 w-4 text-[#5ed29c]" />
+              KEY STRENGTHS IDENTIFIED
             </CardTitle>
           </CardHeader>
-          <CardContent>
-            <ul className="space-y-2">
+          <CardContent className="pt-4">
+            <ul className="space-y-3.5">
               {result.strengths.map((s, i) => (
-                <li key={i} className="flex items-start gap-2 text-sm">
-                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" />
-                  <span className="text-foreground/90">{s}</span>
+                <li key={i} className="flex items-start gap-2.5 text-xs text-neutral-300">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#5ed29c]/80" />
+                  <span className="leading-normal">{s}</span>
                 </li>
               ))}
             </ul>
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <AlertCircle className="h-4 w-4 text-destructive" />
-              Weaknesses
+        {/* Weaknesses */}
+        <Card className="premium-glass luxury-border border-none bg-white/[0.01] rounded-2xl">
+          <CardHeader className="pb-3 border-b border-white/5">
+            <CardTitle className="flex items-center gap-2 text-xs font-bold tracking-wider text-neutral-400 uppercase">
+              <AlertCircle className="h-4 w-4 text-rose-400" />
+              PRIORITY AREAS FOR IMPROVEMENT
             </CardTitle>
           </CardHeader>
-          <CardContent>
-            <ul className="space-y-3">
+          <CardContent className="pt-4">
+            <ul className="space-y-4">
               {result.weaknesses.map((w, i) => (
-                <li key={i} className="space-y-1">
-                  <div className="flex items-center gap-2">
+                <li key={i} className="space-y-1.5 border-b border-white/[0.03] pb-3 last:border-none last:pb-0">
+                  <div className="flex items-center gap-2 flex-wrap">
                     {w.severity === "high" ? (
-                      <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-destructive" />
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-400" />
                     ) : w.severity === "med" ? (
-                      <AlertCircle className="h-3.5 w-3.5 shrink-0 text-warning" />
+                      <AlertCircle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
                     ) : (
-                      <Lightbulb className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                      <Lightbulb className="h-3.5 w-3.5 shrink-0 text-sky-400" />
                     )}
                     <Badge
-                      variant={
+                      className={cn(
+                        "text-[8px] font-bold uppercase tracking-wider px-1.5 py-0.5 border-none",
                         w.severity === "high"
-                          ? "destructive"
+                          ? "bg-rose-500/10 text-rose-400"
                           : w.severity === "med"
-                            ? "warning"
-                            : "secondary"
-                      }
-                      className="text-[10px] px-1.5"
+                            ? "bg-amber-500/10 text-amber-400"
+                            : "bg-sky-500/10 text-sky-400"
+                      )}
                     >
-                      {w.severity === "high" ? "High" : w.severity === "med" ? "Med" : "Low"}
+                      {w.severity}
                     </Badge>
-                    <span className="text-sm font-medium text-foreground">{w.issue}</span>
+                    <span className="text-xs font-bold text-white leading-tight">{w.issue}</span>
                   </div>
-                  <p className="ml-5.5 text-xs text-muted-foreground">{w.fix}</p>
+                  <p className="ml-6 text-[11px] text-neutral-400 leading-normal">{w.fix}</p>
                 </li>
               ))}
             </ul>
@@ -164,52 +172,55 @@ export default async function AnalysisResultPage({ params }: PageProps) {
       </div>
 
       {/* Missing Keywords */}
-      {result.missingKeywords.length > 0 && (
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Search className="h-4 w-4 text-warning" />
-              Missing Keywords
+      {result.missingKeywords && result.missingKeywords.length > 0 && (
+        <Card className="premium-glass luxury-border border-none bg-white/[0.01] rounded-2xl">
+          <CardHeader className="pb-3 border-b border-white/5">
+            <CardTitle className="flex items-center gap-2 text-xs font-bold tracking-wider text-neutral-400 uppercase">
+              <Search className="h-4 w-4 text-[#5ed29c]" />
+              MISSING INDUSTRY KEYWORDS
             </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="pt-4">
             <div className="flex flex-wrap gap-1.5">
               {result.missingKeywords.map((kw, i) => (
-                <Badge key={i} variant="secondary" className="text-xs">
+                <Badge
+                  key={i}
+                  className="bg-white/5 border border-white/10 hover:bg-white/10 text-neutral-300 text-xs px-2.5 py-1 font-mono rounded"
+                >
                   {kw}
                 </Badge>
               ))}
             </div>
-            <p className="mt-3 text-xs text-muted-foreground">
-              Adding these keywords to your resume can significantly improve ATS matching.
+            <p className="mt-3 text-[10px] text-neutral-500 leading-normal">
+              Inserting these core competencies naturally into your profile improves matching indexes inside AI screening filters.
             </p>
           </CardContent>
         </Card>
       )}
 
-      {/* Improvement Plan */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="flex items-center gap-2 text-base">
-            <ClipboardList className="h-4 w-4 text-primary" />
-            Improvement Plan
+      {/* Action Plan */}
+      <Card className="premium-glass luxury-border border-none bg-white/[0.01] rounded-2xl">
+        <CardHeader className="pb-3 border-b border-white/5">
+          <CardTitle className="flex items-center gap-2 text-xs font-bold tracking-wider text-neutral-400 uppercase">
+            <ClipboardList className="h-4 w-4 text-[#5ed29c]" />
+            SEQUENTIAL RESOLUTION PIPELINE
           </CardTitle>
         </CardHeader>
-        <CardContent>
-          <ol className="space-y-2">
+        <CardContent className="pt-4">
+          <ol className="space-y-3.5">
             {result.improvementPlan.map((step, i) => (
-              <li key={i} className="flex items-start gap-3 text-sm">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-medium text-primary">
+              <li key={i} className="flex items-start gap-3.5 text-xs text-neutral-300">
+                <span className="flex h-5.5 w-5.5 shrink-0 items-center justify-center rounded-full bg-[#5ed29c]/10 border border-[#5ed29c]/20 text-[10px] font-bold text-[#5ed29c]">
                   {i + 1}
                 </span>
-                <span className="text-foreground/90">{step}</span>
+                <span className="leading-relaxed pt-0.5">{step}</span>
               </li>
             ))}
           </ol>
         </CardContent>
       </Card>
 
-      {/* Upgrade prompt after seeing results */}
+      {/* Premium Upgrade Promotion */}
       {profile?.plan === "free" && (
         <UpgradePrompt trigger="after_analysis" />
       )}

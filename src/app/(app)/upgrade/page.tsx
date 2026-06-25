@@ -34,23 +34,26 @@ function UpgradeContent() {
 
   if (success) {
     return (
-      <div className="mx-auto max-w-md text-center animate-fade-in">
-        <div className="mb-4 flex h-16 w-16 mx-auto items-center justify-center rounded-full bg-success/15">
-          <Check className="h-8 w-8 text-success" />
+      <div className="mx-auto max-w-md text-center animate-fade-in py-16 text-neutral-200">
+        <div className="mb-6 flex h-16 w-16 mx-auto items-center justify-center rounded-full bg-[#5ed29c]/10 border border-[#5ed29c]/20">
+          <Check className="h-8 w-8 text-[#5ed29c]" />
         </div>
-        <h1 className="mb-2 text-xl font-bold">You&apos;re all set!</h1>
-        <p className="mb-6 text-sm text-muted-foreground">
-          Your CareerOS plan is now active. Enjoy unlimited access.
+        <h1 className="mb-2 text-xl font-bold font-display text-white">Platform Authorization Success</h1>
+        <p className="mb-6 text-xs text-neutral-400 max-w-xs mx-auto">
+          Your CareerOS plan is now successfully indexed. Unlimited execution is active.
         </p>
-        <Button onClick={() => router.push("/dashboard")}>
-          Go to dashboard
+        <Button
+          onClick={() => router.push("/dashboard")}
+          className="bg-[#5ed29c] hover:bg-[#4cb886] text-[#070b0a] font-bold text-xs"
+        >
+          Return to Workspace Console
         </Button>
       </div>
     );
   }
 
   if (canceled) {
-    toast.error("Checkout canceled.");
+    toast.error("Stripe checkout cancelled.");
   }
 
   async function handleCheckout(plan: "pro" | "lifetime") {
@@ -65,123 +68,124 @@ function UpgradeContent() {
       if (data.url) {
         window.location.href = data.url;
       } else {
-        toast.error(data.error || "Failed to start checkout.");
+        toast.error(data.error || "Checkout redirect failed.");
         setLoading(null);
       }
     } catch {
-      toast.error("Something went wrong. Please try again.");
+      toast.error("Platform API error. Please re-run checkouts.");
       setLoading(null);
     }
   }
 
   return (
-    <div className="mx-auto max-w-4xl animate-fade-in">
-      <div className="mb-8 text-center">
-        <Badge variant="default" className="mb-3">
-          <Sparkles className="h-3 w-3" />
-          Limited time
+    <div className="mx-auto max-w-4xl animate-fade-in text-neutral-200 px-1 py-4">
+      <div className="mb-10 text-center">
+        <Badge className="bg-[#5ed29c]/10 text-[#5ed29c] border border-[#5ed29c]/20 text-[9px] mb-3">
+          <Sparkles className="h-3 w-3 mr-1" />
+          EXCLUSIVE LEVEL CONSOLES
         </Badge>
-        <h1 className="mb-2 text-2xl font-bold">Unlock CareerOS</h1>
-        <p className="text-sm text-muted-foreground">
-          Unlimited tools to land your next role — faster.
+        <h1 className="mb-2 text-2xl font-extrabold tracking-tight text-white font-display">Upgrade Plan Levels</h1>
+        <p className="text-xs text-neutral-400">
+          Unlock unlimited pipelines and AI diagnostic simulations.
         </p>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        {/* Pro plan */}
-        <Card className={preset === "pro" ? "border-primary" : ""}>
-          <CardHeader className="pb-3">
+      <div className="grid gap-6 sm:grid-cols-2">
+        {/* Pro Plan */}
+        <Card className={`premium-glass luxury-border border-none bg-white/[0.01] rounded-2xl p-5 ${
+          preset === "pro" ? "ring-1 ring-[#5ed29c]/40" : ""
+        }`}>
+          <CardHeader className="p-0 pb-4 border-b border-white/5">
             <div className="flex items-center gap-2">
-              <Zap className="h-5 w-5 text-primary" />
-              <CardTitle className="text-lg">Pro</CardTitle>
+              <Zap className="h-4.5 w-4.5 text-[#5ed29c]" />
+              <CardTitle className="text-sm font-bold text-white font-display">Pro Plan</CardTitle>
             </div>
-            <div className="mt-2">
-              <span className="text-3xl font-bold">
+            <div className="mt-3">
+              <span className="text-3xl font-extrabold text-white tracking-tight">
                 {formatINR(PRICING.proMonthly)}
               </span>
-              <span className="text-sm text-muted-foreground">/month</span>
+              <span className="text-[10px] text-neutral-500 font-bold uppercase tracking-wider ml-1">/ mo</span>
             </div>
           </CardHeader>
-          <CardContent>
-            <ul className="mb-5 space-y-2">
+          <CardContent className="p-0 pt-5 text-xs">
+            <ul className="mb-6 space-y-3.5">
               {PRO_FEATURES.map((f) => (
-                <li key={f} className="flex items-center gap-2 text-sm">
-                  <Check className="h-4 w-4 shrink-0 text-success" />
-                  <span className="text-foreground/90">{f}</span>
+                <li key={f} className="flex items-center gap-2.5 text-neutral-300">
+                  <Check className="h-4 w-4 shrink-0 text-[#5ed29c]/80" />
+                  <span>{f}</span>
                 </li>
               ))}
             </ul>
             <Button
-              className="w-full"
-              variant="secondary"
+              className="w-full bg-white/5 border border-white/10 hover:bg-white/10 text-white font-bold text-xs"
               onClick={() => handleCheckout("pro")}
               disabled={loading !== null}
             >
               {loading === "pro" ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
-                "Subscribe with Pro"
+                "Subscribe Pro Level"
               )}
             </Button>
-            <p className="mt-2 text-center text-xs text-muted-foreground">
-              Cancel anytime
+            <p className="mt-2.5 text-center text-[10px] text-neutral-500">
+              Cancel membership cycle anytime
             </p>
           </CardContent>
         </Card>
 
-        {/* Lifetime plan */}
+        {/* Lifetime Plan */}
         <Card
-          className={`relative border-primary/40 bg-gradient-to-br from-primary/10 via-card to-card ${
-            preset === "lifetime" ? "ring-2 ring-primary" : ""
+          className={`premium-glass border-[#5ed29c]/40 relative bg-gradient-to-br from-[#5ed29c]/5 via-white/[0.01] to-white/[0.01] rounded-2xl p-5 shadow-[0_15px_30px_rgba(94,210,156,0.04)] ${
+            preset === "lifetime" ? "ring-1 ring-[#5ed29c]" : ""
           }`}
         >
-          <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-            <Badge className="bg-gradient-primary">Best value</Badge>
+          <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2">
+            <Badge className="bg-[#5ed29c] text-[#070b0a] font-bold text-[9px] px-2.5 py-1">BEST PLATFORM VALUE</Badge>
           </div>
-          <CardHeader className="pb-3">
+          <CardHeader className="p-0 pb-4 border-b border-white/5">
             <div className="flex items-center gap-2">
-              <Inf className="h-5 w-5 text-primary" />
-              <CardTitle className="text-lg">Lifetime</CardTitle>
+              <Inf className="h-4.5 w-4.5 text-[#5ed29c]" />
+              <CardTitle className="text-sm font-bold text-white font-display">Lifetime</CardTitle>
             </div>
-            <div className="mt-2">
-              <span className="text-3xl font-bold">
+            <div className="mt-3">
+              <span className="text-3xl font-extrabold text-white tracking-tight">
                 {formatINR(PRICING.lifetime)}
               </span>
-              <span className="text-sm text-muted-foreground"> one-time</span>
+              <span className="text-[10px] text-neutral-500 font-bold uppercase tracking-wider ml-1"> once</span>
             </div>
-            <p className="text-xs text-success">
-              Save 80% vs 1 year of Pro
+            <p className="text-[10px] font-bold text-[#5ed29c] mt-1.5">
+              Save 80% compared to annual cycles
             </p>
           </CardHeader>
-          <CardContent>
-            <ul className="mb-5 space-y-2">
-              {[...PRO_FEATURES, "All future features", "No recurring charges"].map((f) => (
-                <li key={f} className="flex items-center gap-2 text-sm">
-                  <Check className="h-4 w-4 shrink-0 text-success" />
-                  <span className="text-foreground/90">{f}</span>
+          <CardContent className="p-0 pt-5 text-xs">
+            <ul className="mb-6 space-y-3.5">
+              {[...PRO_FEATURES, "All future feature releases", "No recurring renewals"].map((f) => (
+                <li key={f} className="flex items-center gap-2.5 text-neutral-300">
+                  <Check className="h-4 w-4 shrink-0 text-[#5ed29c]/80" />
+                  <span>{f}</span>
                 </li>
               ))}
             </ul>
             <Button
-              className="w-full"
+              className="w-full bg-[#5ed29c] hover:bg-[#4cb886] text-[#070b0a] font-bold text-xs shadow-[0_0_15px_rgba(94,210,156,0.2)]"
               onClick={() => handleCheckout("lifetime")}
               disabled={loading !== null}
             >
               {loading === "lifetime" ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
-                <>Get Lifetime Access</>
+                "Purchase Lifetime Access"
               )}
             </Button>
-            <p className="mt-2 text-center text-xs text-muted-foreground">
-              One payment · Forever
+            <p className="mt-2.5 text-center text-[10px] text-neutral-500">
+              One transaction · Forever console locks
             </p>
           </CardContent>
         </Card>
       </div>
 
-      <p className="mt-6 text-center text-xs text-muted-foreground">
-        Secure checkout via Stripe. Prices in INR.
+      <p className="mt-8 text-center text-[10px] text-neutral-500">
+        Stripe gateway operates securely · Listed values include local currencies and tax calculations.
       </p>
     </div>
   );
@@ -189,7 +193,11 @@ function UpgradeContent() {
 
 export default function UpgradePage() {
   return (
-    <Suspense fallback={<div className="p-8 text-center text-sm text-muted-foreground">Loading…</div>}>
+    <Suspense fallback={
+      <Card className="premium-glass bg-white/[0.01] border-none rounded-2xl p-12 flex justify-center text-xs text-neutral-400">
+        <Loader2 className="h-4 w-4 animate-spin text-[#5ed29c] mr-2" /> Loading upgrade options...
+      </Card>
+    }>
       <UpgradeContent />
     </Suspense>
   );
