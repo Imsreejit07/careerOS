@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { createCheckoutSession } from "@/lib/stripe";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/actions/auth";
 import type { CheckoutPlan } from "@/lib/stripe";
 

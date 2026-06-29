@@ -1,5 +1,7 @@
 import "server-only";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { auth } from "@clerk/nextjs/server";
+import { getUuidFromClerkId } from "@/lib/clerk";
+import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import type { AnalysisType, Plan, UsageCheck } from "@/types";
 import { FREE_LIMIT_PER_TOOL } from "@/lib/constants";
 
@@ -10,12 +12,9 @@ import { FREE_LIMIT_PER_TOOL } from "@/lib/constants";
 export async function canUseTool(
   tool: AnalysisType
 ): Promise<UsageCheck & { reason?: string }> {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { userId } = await auth();
 
-  if (!user) {
+  if (!userId) {
     return {
       allowed: false,
       used: 0,
@@ -25,11 +24,14 @@ export async function canUseTool(
     };
   }
 
+  const derivedUuid = getUuidFromClerkId(userId);
+  const supabase = createSupabaseAdminClient();
+
   // Compute manually from profiles + usage_events for lifetime limit
   const { data: profile } = await supabase
     .from("profiles")
     .select("plan, current_period_end")
-    .eq("id", user.id)
+    .eq("id", derivedUuid)
     .single();
 
   const plan = effectivePlan(
@@ -44,7 +46,7 @@ export async function canUseTool(
   const { count } = await supabase
     .from("usage_events")
     .select("*", { count: "exact", head: true })
-    .eq("user_id", user.id)
+    .eq("user_id", derivedUuid)
     .eq("tool", tool);
 
   const used = count || 0;
@@ -64,12 +66,11 @@ export async function canUseTool(
  * Record a usage event after a successful AI run.
  */
 export async function recordUsage(tool: AnalysisType): Promise<void> {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return;
-  await supabase.from("usage_events").insert({ user_id: user.id, tool });
+  const { userId } = await auth();
+  if (!userId) return;
+  const derivedUuid = getUuidFromClerkId(userId);
+  const supabase = createSupabaseAdminClient();
+  await supabase.from("usage_events").insert({ user_id: derivedUuid, tool });
 }
 
 /**

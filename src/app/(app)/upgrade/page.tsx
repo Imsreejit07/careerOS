@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, Suspense } from "react";
+import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { useRouter } from "next/navigation";
 import { Check, Loader2, Sparkles, Zap, Infinity as Inf } from "lucide-react";
@@ -25,7 +25,6 @@ const PRO_FEATURES = [
 function UpgradeContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [loading, setLoading] = useState<"pro" | "lifetime" | null>(null);
 
   const from = searchParams.get("from");
   const success = searchParams.get("success") === "1";
@@ -57,24 +56,10 @@ function UpgradeContent() {
   }
 
   async function handleCheckout(plan: "pro" | "lifetime") {
-    setLoading(plan);
-    try {
-      const res = await fetch("/api/stripe/checkout", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan }),
-      });
-      const data = await res.json();
-      if (data.url) {
-        window.location.href = data.url;
-      } else {
-        toast.error(data.error || "Checkout redirect failed.");
-        setLoading(null);
-      }
-    } catch {
-      toast.error("Platform API error. Please re-run checkouts.");
-      setLoading(null);
-    }
+    toast.info("Subscription Gateways Coming Soon!", {
+      description: `Stripe billing is currently in sandbox testing. Premium pipelines are unlocked for all active beta candidates during this phase!`,
+      duration: 5000,
+    });
   }
 
   return (
@@ -119,13 +104,8 @@ function UpgradeContent() {
             <Button
               className="w-full bg-white/5 border border-white/10 hover:bg-white/10 text-white font-bold text-xs"
               onClick={() => handleCheckout("pro")}
-              disabled={loading !== null}
             >
-              {loading === "pro" ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                "Subscribe Pro Level"
-              )}
+              Subscribe Pro Level
             </Button>
             <p className="mt-2.5 text-center text-[10px] text-neutral-500">
               Cancel membership cycle anytime
@@ -169,13 +149,8 @@ function UpgradeContent() {
             <Button
               className="w-full bg-[#5ed29c] hover:bg-[#4cb886] text-[#070b0a] font-bold text-xs shadow-[0_0_15px_rgba(94,210,156,0.2)]"
               onClick={() => handleCheckout("lifetime")}
-              disabled={loading !== null}
             >
-              {loading === "lifetime" ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                "Purchase Lifetime Access"
-              )}
+              Purchase Lifetime Access
             </Button>
             <p className="mt-2.5 text-center text-[10px] text-neutral-500">
               One transaction · Forever console locks

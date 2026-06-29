@@ -1,6 +1,6 @@
 "use server";
 
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { aiToolRunner } from "@/lib/ai/tools";
 import { runJobMatchAnalysis, parseResumeProfile } from "@/lib/matcher";
 import { canUseTool, recordUsage } from "@/lib/usage";
@@ -8,22 +8,23 @@ import { track, AnalyticsEvents } from "@/lib/analytics";
 import { hashInput } from "@/lib/utils";
 import type { AnalysisType, AnalysisResult, Resume, ParsedProfileResult } from "@/types";
 import type { Json } from "@/types/database";
+import { auth } from "@clerk/nextjs/server";
+import { getUuidFromClerkId } from "@/lib/clerk";
 
 /**
  * Parses resume metadata for the job-match profile sidebar (pure TS, Vercel-safe).
  */
 export async function parseResumeWithNlp(resumeId: string): Promise<ParsedProfileResult | null> {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return null;
+  const { userId } = await auth();
+  if (!userId) return null;
+  const derivedUuid = getUuidFromClerkId(userId);
+  const supabase = createSupabaseAdminClient();
 
   const { data: resume } = await supabase
     .from("resumes")
     .select("raw_text")
     .eq("id", resumeId)
-    .eq("user_id", user.id)
+    .eq("user_id", derivedUuid)
     .single();
 
   if (!resume?.raw_text) return null;
@@ -46,11 +47,10 @@ export async function runAnalysis(args: {
   | { success: true; analysisId: string; result: AnalysisResult }
   | { success: false; error: string }
 > {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { success: false, error: "Not authenticated." };
+  const { userId } = await auth();
+  if (!userId) return { success: false, error: "Not authenticated." };
+  const derivedUuid = getUuidFromClerkId(userId);
+  const supabase = createSupabaseAdminClient();
 
   const usage = await canUseTool(args.type);
   if (!usage.allowed) {
@@ -66,7 +66,7 @@ export async function runAnalysis(args: {
       .from("resumes")
       .select("raw_text")
       .eq("id", args.resumeId)
-      .eq("user_id", user.id)
+      .eq("user_id", derivedUuid)
       .single();
     resumeText = (resume as { raw_text: string | null } | null)?.raw_text || "";
   }
@@ -82,7 +82,7 @@ export async function runAnalysis(args: {
     const { data: cachedAnalysis } = await supabase
       .from("analyses")
       .select("id, result")
-      .eq("user_id", user.id)
+      .eq("user_id", derivedUuid)
       .eq("type", args.type)
       .eq("input_hash", inputHash)
       .maybeSingle();
@@ -91,7 +91,7 @@ export async function runAnalysis(args: {
       await recordUsage(args.type);
       await track({
         event: AnalyticsEvents.ANALYSIS_RUN,
-        userId: user.id,
+        userId: derivedUuid,
         properties: { tool: args.type, cached: true },
       });
       return {
@@ -120,7 +120,7 @@ export async function runAnalysis(args: {
     const { data: analysis, error } = await supabase
       .from("analyses")
       .insert({
-        user_id: user.id,
+        user_id: derivedUuid,
         resume_id: args.resumeId || null,
         type: args.type,
         input_hash: inputHash,
@@ -137,7 +137,7 @@ export async function runAnalysis(args: {
     await recordUsage(args.type);
     await track({
       event: AnalyticsEvents.ANALYSIS_RUN,
-      userId: user.id,
+      userId: derivedUuid,
       properties: { tool: args.type, cached: false },
     });
 
@@ -150,16 +150,15 @@ export async function runAnalysis(args: {
 }
 
 export async function getUserResumes(): Promise<Pick<Resume, "id" | "file_name" | "created_at">[]> {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return [];
+  const { userId } = await auth();
+  if (!userId) return [];
+  const derivedUuid = getUuidFromClerkId(userId);
+  const supabase = createSupabaseAdminClient();
 
   const { data } = await supabase
     .from("resumes")
     .select("id, file_name, created_at")
-    .eq("user_id", user.id)
+    .eq("user_id", derivedUuid)
     .order("created_at", { ascending: false });
   return (data as Pick<Resume, "id" | "file_name" | "created_at">[]) || [];
 }

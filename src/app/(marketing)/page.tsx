@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import {
   ArrowRight,
   FileText,
@@ -13,8 +13,6 @@ import {
   ListTodo,
   Check,
   Zap,
-  Play,
-  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -69,10 +67,11 @@ const FEATURES_DATA = [
 ];
 
 export default function LandingPage() {
-  const [demoOpen, setDemoOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
+    setMounted(true);
     const handleScroll = () => {
       if (window.scrollY > 20) {
         setScrolled(true);
@@ -123,20 +122,22 @@ export default function LandingPage() {
       {/* Hero Section */}
       <section className="relative min-h-[90vh] flex items-center justify-center pt-10 pb-20 md:pt-16 md:pb-28 overflow-hidden">
         {/* Fullscreen Video Background */}
-        <div className="absolute inset-0 z-0 select-none pointer-events-none overflow-hidden">
-          <div className="absolute inset-0 z-10 bg-[radial-gradient(circle_at_center,rgba(94,210,156,0.12),transparent_45%)]" />
-          <video
-            autoPlay
-            loop
-            muted
-            playsInline
-            preload="auto"
-            className="absolute inset-0 h-full w-full object-cover opacity-55"
-          >
-            <source src="/hero-bg.mp4" type="video/mp4" />
-          </video>
-          <div className="absolute inset-0 z-10 bg-gradient-to-r from-[#070b0a] via-[#070b0a]/65 to-[#070b0a]" />
-          <div className="absolute inset-0 z-10 bg-gradient-to-t from-[#070b0a] via-[#070b0a]/40 to-transparent" />
+        <div className="absolute inset-0 z-0 select-none pointer-events-none overflow-hidden" suppressHydrationWarning>
+          <div className="absolute inset-0 z-10 bg-[radial-gradient(circle_at_center,rgba(94,210,156,0.15),transparent_50%)]" />
+          {mounted && (
+            <video
+              autoPlay
+              loop
+              muted
+              playsInline
+              preload="auto"
+              className="absolute inset-0 h-full w-full object-cover opacity-50"
+            >
+              <source src="/hero-bg.mp4" type="video/mp4" />
+            </video>
+          )}
+          <div className="absolute inset-0 z-10 bg-gradient-to-r from-[#070b0a] via-transparent to-[#070b0a]" />
+          <div className="absolute inset-0 z-10 bg-gradient-to-t from-[#070b0a] via-transparent to-transparent" />
         </div>
 
         {/* Large Central Glow Effect */}
@@ -212,7 +213,7 @@ export default function LandingPage() {
             initial={{ opacity: 0, y: 15 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.8, duration: 0.8 }}
-            className="flex flex-col items-center justify-center gap-4 sm:flex-row w-full max-w-md"
+            className="flex flex-col items-center justify-center w-full max-w-md"
           >
             <Button
               size="lg"
@@ -223,15 +224,6 @@ export default function LandingPage() {
                 Start Building My Career
                 <ArrowRight className="ml-2 h-4 w-4" />
               </Link>
-            </Button>
-            <Button
-              size="lg"
-              variant="outline"
-              className="w-full sm:w-auto border-white/10 bg-white/5 hover:bg-white/10 text-white font-medium px-8 backdrop-blur"
-              onClick={() => setDemoOpen(true)}
-            >
-              <Play className="mr-2 h-4 w-4 fill-white text-white" />
-              Watch Demo
             </Button>
           </motion.div>
 
@@ -551,45 +543,6 @@ export default function LandingPage() {
           </div>
         </div>
       </footer>
-
-      {/* Immersive Video Demo Lightbox Modal */}
-      <AnimatePresence>
-        {demoOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 backdrop-blur-md"
-            onClick={() => setDemoOpen(false)}
-          >
-            <motion.div
-              initial={{ scale: 0.95 }}
-              animate={{ scale: 1 }}
-              exit={{ scale: 0.95 }}
-              className="relative w-full max-w-4xl bg-[#070b0a] rounded-2xl overflow-hidden border border-white/10 shadow-2xl"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between px-4 py-3 border-b border-white/5 bg-[#070b0a]">
-                <span className="text-xs font-bold text-neutral-400">CareerOS Walkthrough Demo</span>
-                <button
-                  onClick={() => setDemoOpen(false)}
-                  className="text-neutral-400 hover:text-white transition"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-
-              <div className="aspect-video bg-black relative">
-                <img
-                  src="/demo.webp"
-                  alt="CareerOS Walkthrough Demo"
-                  className="w-full h-full object-contain"
-                />
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   );
 }

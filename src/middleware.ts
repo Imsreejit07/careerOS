@@ -1,17 +1,41 @@
-import { type NextRequest } from "next/server";
-import { updateSession } from "@/lib/supabase/middleware";
+import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
+import { NextResponse } from "next/server";
 
-export async function middleware(request: NextRequest) {
-  return await updateSession(request);
-}
+const isProtectedRoute = createRouteMatcher([
+  "/dashboard(.*)",
+  "/resume(.*)",
+  "/cover-letter(.*)",
+  "/interview(.*)",
+  "/job-match(.*)",
+  "/linkedin(.*)",
+  "/career-roadmap(.*)",
+  "/tracker(.*)",
+]);
+
+const isPublicAuthRoute = createRouteMatcher([
+  "/login(.*)",
+  "/signup(.*)",
+]);
+
+export default clerkMiddleware(async (auth, req) => {
+  const session = await auth();
+
+  // If user is authenticated and tries to visit login/signup, redirect to dashboard
+  if (session.userId && isPublicAuthRoute(req)) {
+    return NextResponse.redirect(new URL("/dashboard", req.url));
+  }
+
+  // Protect authenticated routes
+  if (isProtectedRoute(req)) {
+    await auth.protect();
+  }
+});
 
 export const config = {
   matcher: [
-    /*
-     * Match everything except:
-     * - _next/static, _next/image, favicon, assets
-     * - public files
-     */
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml)$).*)",
+    // Skip Next.js internals and all static files, unless found in search params
+    '/((?!_next|[^?]*\\.[^?]+$).*)',
+    // Always run for API routes
+    '/(api|trpc)(.*)',
   ],
 };

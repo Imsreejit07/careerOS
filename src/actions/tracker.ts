@@ -1,10 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { track, AnalyticsEvents } from "@/lib/analytics";
 import { z } from "zod";
 import type { Application, ApplicationStatus } from "@/types";
+import { auth } from "@clerk/nextjs/server";
+import { getUuidFromClerkId } from "@/lib/clerk";
 
 // ============================================================================
 // Job Application Tracker — CRUD actions.
@@ -23,11 +25,10 @@ export async function createApplication(formData: FormData): Promise<
   | { success: true; id: string }
   | { success: false; error: string }
 > {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { success: false, error: "Not authenticated." };
+  const { userId } = await auth();
+  if (!userId) return { success: false, error: "Not authenticated." };
+  const derivedUuid = getUuidFromClerkId(userId);
+  const supabase = createSupabaseAdminClient();
 
   const raw = {
     company: (formData.get("company") as string) || "",
@@ -44,7 +45,7 @@ export async function createApplication(formData: FormData): Promise<
   const { data, error } = await supabase
     .from("applications")
     .insert({
-      user_id: user.id,
+      user_id: derivedUuid,
       ...parsed.data,
     })
     .select("id")
@@ -54,7 +55,7 @@ export async function createApplication(formData: FormData): Promise<
 
   await track({
     event: AnalyticsEvents.APPLICATION_ADDED,
-    userId: user.id,
+    userId: derivedUuid,
     properties: { company: parsed.data.company },
   });
 
@@ -66,23 +67,22 @@ export async function updateApplicationStatus(
   id: string,
   status: ApplicationStatus
 ): Promise<boolean> {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return false;
+  const { userId } = await auth();
+  if (!userId) return false;
+  const derivedUuid = getUuidFromClerkId(userId);
+  const supabase = createSupabaseAdminClient();
 
   const { error } = await supabase
     .from("applications")
     .update({ status })
     .eq("id", id)
-    .eq("user_id", user.id);
+    .eq("user_id", derivedUuid);
 
   if (error) return false;
 
   await track({
     event: AnalyticsEvents.APPLICATION_STATUS_CHANGED,
-    userId: user.id,
+    userId: derivedUuid,
     properties: { id, status },
   });
 
@@ -94,17 +94,16 @@ export async function updateApplicationNotes(
   id: string,
   notes: string
 ): Promise<boolean> {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return false;
+  const { userId } = await auth();
+  if (!userId) return false;
+  const derivedUuid = getUuidFromClerkId(userId);
+  const supabase = createSupabaseAdminClient();
 
   const { error } = await supabase
     .from("applications")
     .update({ notes })
     .eq("id", id)
-    .eq("user_id", user.id);
+    .eq("user_id", derivedUuid);
 
   if (error) return false;
 
@@ -113,17 +112,16 @@ export async function updateApplicationNotes(
 }
 
 export async function deleteApplication(id: string): Promise<boolean> {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return false;
+  const { userId } = await auth();
+  if (!userId) return false;
+  const derivedUuid = getUuidFromClerkId(userId);
+  const supabase = createSupabaseAdminClient();
 
   const { error } = await supabase
     .from("applications")
     .delete()
     .eq("id", id)
-    .eq("user_id", user.id);
+    .eq("user_id", derivedUuid);
 
   if (error) return false;
   revalidatePath("/tracker");
@@ -131,16 +129,15 @@ export async function deleteApplication(id: string): Promise<boolean> {
 }
 
 export async function listApplications(): Promise<Application[]> {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return [];
+  const { userId } = await auth();
+  if (!userId) return [];
+  const derivedUuid = getUuidFromClerkId(userId);
+  const supabase = createSupabaseAdminClient();
 
   const { data } = await supabase
     .from("applications")
     .select("*")
-    .eq("user_id", user.id)
+    .eq("user_id", derivedUuid)
     .order("updated_at", { ascending: false });
 
   return (data as Application[]) || [];

@@ -1,152 +1,184 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { track, AnalyticsEvents } from "@/lib/analytics";
-import { z } from "zod";
+import { createClerkClient, currentUser } from "@clerk/nextjs/server";
+import { getUuidFromClerkId } from "@/lib/clerk";
+import { createSupabaseAdminClient } from "@/lib/supabase/server";
+import { getWelcomeEmailHtml } from "@/components/email/templates";
+import { sendEmailAsync } from "@/lib/email";
 
-// ============================================================================
-// Auth server actions. Each validates inputs, delegates to Supabase Auth,
-// and emits analytics. Redirect via revalidatePath for caller convenience.
-// ============================================================================
-
-const loginSchema = z.object({
-  email: z.string().email("Enter a valid email address."),
-  password: z.string().min(6, "Password must be at least 6 characters."),
-});
-
-const signupSchema = z.object({
-  email: z.string().email("Enter a valid email address."),
-  password: z.string().min(6, "Password must be at least 6 characters."),
-  fullName: z.string().min(1, "Name is required.").max(100),
-});
-
-type AuthResult =
-  | { success: true; redirectTo: string }
-  | { success: false; error: string };
-
-export async function signIn(
-  formData: FormData
-): Promise<AuthResult> {
-  const raw = {
-    email: formData.get("email") as string,
-    password: formData.get("password") as string,
-  };
-  const parsed = loginSchema.safeParse(raw);
-  if (!parsed.success) {
-    return { success: false, error: parsed.error.issues[0].message };
-  }
-
-  const supabase = await createSupabaseServerClient();
-  const { error } = await supabase.auth.signInWithPassword(parsed.data);
-
-  if (error) {
-    return { success: false, error: authErrorMessage(error.message) };
-  }
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (user) {
-    await track({ event: AnalyticsEvents.SIGNUP, userId: user.id });
-  }
-
-  revalidatePath("/", "layout");
-  return { success: true, redirectTo: "/dashboard" };
-}
-
-export async function signUp(
-  formData: FormData
-): Promise<AuthResult> {
-  const raw = {
-    email: formData.get("email") as string,
-    password: formData.get("password") as string,
-    fullName: formData.get("fullName") as string,
-  };
-  const parsed = signupSchema.safeParse(raw);
-  if (!parsed.success) {
-    return { success: false, error: parsed.error.issues[0].message };
-  }
-
-  const supabase = await createSupabaseServerClient();
-  const { error } = await supabase.auth.signUp({
-    email: parsed.data.email,
-    password: parsed.data.password,
-    options: {
-      data: { full_name: parsed.data.fullName },
-    },
-  });
-
-  if (error) {
-    return { success: false, error: authErrorMessage(error.message) };
-  }
-
-  // Check if email confirmation is required
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (user) {
-    await track({ event: AnalyticsEvents.SIGNUP, userId: user.id, properties: { method: "email" } });
-  }
-
-  revalidatePath("/", "layout");
-
-  // If no session, user needs to confirm email
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
-  if (!session) {
-    return { success: true, redirectTo: "/login?confirmed=0" };
-  }
-
-  return { success: true, redirectTo: "/dashboard" };
-}
-
-export async function signOut(): Promise<void> {
-  const supabase = await createSupabaseServerClient();
-  await supabase.auth.signOut();
-  revalidatePath("/", "layout");
-}
+const clerk = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY });
 
 /**
  * Get the current authenticated user (server-side). Returns null if not logged in.
  */
 export async function getCurrentUser() {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  return user;
+  try {
+    const user = await currentUser();
+    if (!user) return null;
+    return {
+      id: getUuidFromClerkId(user.id),
+      email: user.emailAddresses[0]?.emailAddress || "",
+    };
+  } catch (e) {
+    console.error("Error fetching current user from Clerk:", e);
+    return null;
+  }
 }
 
 /**
  * Get the current user's profile. Returns null if not logged in.
+ * If the profile does not exist in the database, it syncs/creates it.
  */
 export async function getCurrentProfile() {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await currentUser();
   if (!user) return null;
 
-  const { data: profile } = await supabase
+  const derivedUuid = getUuidFromClerkId(user.id);
+  const email = user.emailAddresses[0]?.emailAddress || "";
+  const fullName = [user.firstName, user.lastName].filter(Boolean).join(" ") || "User";
+
+  const supabase = createSupabaseAdminClient();
+
+  // Try to find the profile
+  let { data: profile } = await supabase
     .from("profiles")
     .select("*")
-    .eq("id", user.id)
+    .eq("id", derivedUuid)
     .single();
+
+  if (!profile) {
+    // Check/create the corresponding auth.users record in Supabase to fulfill foreign key constraint
+    try {
+      // 1. Find conflicting legacy registrations for this email
+      let conflictingId: string | null = null;
+
+      // Method A: Check profiles table first (direct database query, no pagination issues)
+      const { data: conflictingProfile } = await supabase
+        .from("profiles")
+        .select("id")
+        .eq("email", email)
+        .maybeSingle();
+
+      if (conflictingProfile && conflictingProfile.id !== derivedUuid) {
+        conflictingId = conflictingProfile.id;
+      }
+
+      // Method B: Fallback/Double check users list if no profile found but conflict might exist in auth.users
+      if (!conflictingId) {
+        const { data: usersData, error: listError } = await supabase.auth.admin.listUsers();
+        if (!listError && usersData?.users) {
+          const matchingUser = usersData.users.find(u => u.email?.toLowerCase() === email.toLowerCase());
+          if (matchingUser && matchingUser.id !== derivedUuid) {
+            conflictingId = matchingUser.id;
+          }
+        }
+      }
+
+      // If a conflict was identified, delete referencing database rows to avoid foreign key failures
+      if (conflictingId) {
+        console.log(`Resolving conflict: Deleting legacy user ${conflictingId} data for email ${email}`);
+        await Promise.all([
+          supabase.from("analyses").delete().eq("user_id", conflictingId),
+          supabase.from("resumes").delete().eq("user_id", conflictingId),
+          supabase.from("applications").delete().eq("user_id", conflictingId),
+          supabase.from("usage_events").delete().eq("user_id", conflictingId),
+          supabase.from("analytics_events").delete().eq("user_id", conflictingId),
+        ]);
+        await supabase.from("profiles").delete().eq("id", conflictingId);
+        const { error: deleteError } = await supabase.auth.admin.deleteUser(conflictingId);
+        if (deleteError) {
+          console.warn("Could not delete legacy auth user from Supabase:", deleteError);
+        }
+      }
+
+      // 2. Ensure auth user exists with correct deterministic UUID
+      const { data: existingUser, error: getError } = await supabase.auth.admin.getUserById(derivedUuid);
+      if (getError || !existingUser?.user) {
+        const { data: newUser, error: createError } = await supabase.auth.admin.createUser({
+          id: derivedUuid,
+          email,
+          email_confirm: true,
+          user_metadata: { full_name: fullName },
+        });
+        if (createError) {
+          console.error("Supabase Admin createUser failed:", createError);
+        } else {
+          console.log("Supabase Admin createUser succeeded:", newUser?.user?.id);
+        }
+      }
+    } catch (e) {
+      console.warn("Could not create/get auth user inside Supabase:", e);
+    }
+
+    // Try to get profile again (in case creation of auth user triggered profile creation automatically)
+    const { data: profileRetry } = await supabase
+      .from("profiles")
+      .select("*")
+      .eq("id", derivedUuid)
+      .single();
+
+    if (profileRetry) {
+      profile = profileRetry;
+    } else {
+      // Manually insert the profile if not created automatically
+      const { data: newProfile, error: insertError } = await supabase
+        .from("profiles")
+        .insert({
+          id: derivedUuid,
+          email,
+          full_name: fullName,
+          plan: "free",
+        })
+        .select()
+        .single();
+
+      if (newProfile) {
+        profile = newProfile;
+      } else if (insertError?.code === "23505") {
+        // The profile was created by the Supabase database trigger during/immediately after auth user creation
+        const { data: finalProfile } = await supabase
+          .from("profiles")
+          .select("*")
+          .eq("id", derivedUuid)
+          .single();
+        profile = finalProfile;
+      } else {
+        console.error("Failed to insert profile record manually:", insertError);
+      }
+    }
+
+    // 3. Trigger Welcome Email exactly once using Clerk privateMetadata
+    try {
+      const clerkUser = await clerk.users.getUser(user.id);
+      const welcomeSent = clerkUser.privateMetadata?.welcomeEmailSent;
+
+      if (!welcomeSent) {
+        console.log(`[Welcome Flow] Dispatching welcome email to ${email}`);
+        const html = getWelcomeEmailHtml(fullName);
+        sendEmailAsync({
+          to: email,
+          subject: "Welcome to CareerOS!",
+          html,
+        });
+
+        // Set flag in Clerk user privateMetadata to ensure exactly-once delivery
+        await clerk.users.updateUserMetadata(user.id, {
+          privateMetadata: {
+            welcomeEmailSent: true,
+          },
+        });
+      }
+    } catch (welcomeError) {
+      console.error("[Welcome Flow] Failed to trigger or sync welcome email:", welcomeError);
+    }
+  }
 
   return profile;
 }
 
-/** Map Supabase auth error codes to user-friendly messages. */
-function authErrorMessage(code: string): string {
-  const map: Record<string, string> = {
-    "invalid_credentials": "Invalid email or password.",
-    "invalid login credentials": "Invalid email or password.",
-    "email not confirmed": "Please confirm your email first.",
-    "user already exists": "An account with this email already exists.",
-    "weak password": "Password must be at least 6 characters.",
-    "too many requests": "Too many attempts. Try again in a moment.",
-  };
-  return map[code.toLowerCase()] || "Something went wrong. Please try again.";
+export async function signOut() {
+  // Client-side sign out is handled by Clerk's useClerk or useSignOut.
+  // This server action exists for backwards compatibility.
+  revalidatePath("/", "layout");
 }

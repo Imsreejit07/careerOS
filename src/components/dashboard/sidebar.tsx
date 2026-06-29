@@ -26,7 +26,7 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { signOut } from "@/actions/auth";
+import { useClerk } from "@clerk/nextjs";
 import { Logo } from "@/components/brand/Logo";
 
 interface NavItem {
@@ -55,6 +55,7 @@ interface SidebarProps {
 export function Sidebar({ plan, email, fullName }: SidebarProps) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
+  const { signOut } = useClerk();
 
   const handleSignOut = async () => {
     await signOut();

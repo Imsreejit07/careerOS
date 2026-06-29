@@ -1,6 +1,6 @@
 import { getDashboardData } from "@/actions/dashboard";
 import { DashboardClient } from "@/components/dashboard/DashboardClient";
-import { getCachedAuthUser, getCachedProfile } from "@/lib/supabase/server";
+import { getCurrentProfile } from "@/actions/auth";
 import { redirect } from "next/navigation";
 import type { Plan } from "@/types";
 
@@ -11,16 +11,12 @@ interface DashboardPageProps {
 export default async function DashboardPage({ searchParams }: DashboardPageProps) {
   const params = await searchParams;
   
-  const user = await getCachedAuthUser();
-  if (!user) {
+  const profile = await getCurrentProfile();
+  if (!profile) {
     redirect("/login");
   }
 
-  const [data, profile] = await Promise.all([
-    getDashboardData(user.id),
-    getCachedProfile(user.id),
-  ]);
-
+  const data = await getDashboardData(profile.id);
   const plan = (profile?.plan as Plan) || params.plan || "free";
 
   return (

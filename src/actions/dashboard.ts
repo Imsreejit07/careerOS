@@ -1,9 +1,11 @@
 "use server";
 
-import { createSupabaseServerClient, getCachedAuthUser } from "@/lib/supabase/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { parseResumeProfile } from "@/lib/matcher";
 import { timeAgo } from "@/lib/utils";
 import type { Analysis, Resume, Application } from "@/types";
+import { auth } from "@clerk/nextjs/server";
+import { getUuidFromClerkId } from "@/lib/clerk";
 
 export interface DashboardData {
   resumes: Resume[];
@@ -41,15 +43,15 @@ export interface DashboardData {
 }
 
 export async function getDashboardData(userId?: string): Promise<DashboardData> {
-  const supabase = await createSupabaseServerClient();
+  const { userId: clerkUserId } = await auth();
   
   let activeUserId = userId;
   if (!activeUserId) {
-    const user = await getCachedAuthUser();
-    if (!user) throw new Error("Not authenticated");
-    activeUserId = user.id;
+    if (!clerkUserId) throw new Error("Not authenticated");
+    activeUserId = getUuidFromClerkId(clerkUserId);
   }
 
+  const supabase = createSupabaseAdminClient();
   const weeklyWindowStart = new Date();
   weeklyWindowStart.setDate(weeklyWindowStart.getDate() - 7);
 

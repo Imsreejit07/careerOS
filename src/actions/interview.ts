@@ -1,6 +1,6 @@
 "use server";
 
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import {
   runSpeechAnalysis,
   runCodingOcrSolve,
@@ -18,6 +18,8 @@ import type {
   SystemDesignSimulationParsed,
   CVQuestResumeQuestionsParsed,
 } from "@/lib/ai/schemas";
+import { auth } from "@clerk/nextjs/server";
+import { getUuidFromClerkId } from "@/lib/clerk";
 
 export async function evaluateSpeechAction(
   question: string,
@@ -26,11 +28,10 @@ export async function evaluateSpeechAction(
   | { success: true; result: SpeechAnalysisParsed }
   | { success: false; error: string }
 > {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { success: false, error: "Not authenticated." };
+  const { userId } = await auth();
+  if (!userId) return { success: false, error: "Not authenticated." };
+  const derivedUuid = getUuidFromClerkId(userId);
+  const supabase = createSupabaseAdminClient();
 
   const usage = await canUseTool("interview_prep");
   if (!usage.allowed) {
@@ -41,7 +42,7 @@ export async function evaluateSpeechAction(
     const result = await runSpeechAnalysis(question, transcript);
 
     await supabase.from("analyses").insert({
-      user_id: user.id,
+      user_id: derivedUuid,
       type: "interview_prep",
       result: result as unknown as Json,
       job_description: `Voice Mock Practice: ${question}`,
@@ -50,7 +51,7 @@ export async function evaluateSpeechAction(
     await recordUsage("interview_prep");
     await track({
       event: AnalyticsEvents.ANALYSIS_RUN,
-      userId: user.id,
+      userId: derivedUuid,
       properties: { tool: "interview_prep", mode: "speech_eval" },
     });
 
@@ -67,11 +68,10 @@ export async function solveCodingImageAction(
   | { success: true; result: CodingOcrSolverParsed }
   | { success: false; error: string }
 > {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { success: false, error: "Not authenticated." };
+  const { userId } = await auth();
+  if (!userId) return { success: false, error: "Not authenticated." };
+  const derivedUuid = getUuidFromClerkId(userId);
+  const supabase = createSupabaseAdminClient();
 
   const usage = await canUseTool("interview_prep");
   if (!usage.allowed) {
@@ -84,7 +84,7 @@ export async function solveCodingImageAction(
     const result = await runCodingOcrSolve(cleanBase64);
 
     await supabase.from("analyses").insert({
-      user_id: user.id,
+      user_id: derivedUuid,
       type: "interview_prep",
       result: result as unknown as Json,
       job_description: `Coding OCR Solver: ${result.title}`,
@@ -93,7 +93,7 @@ export async function solveCodingImageAction(
     await recordUsage("interview_prep");
     await track({
       event: AnalyticsEvents.ANALYSIS_RUN,
-      userId: user.id,
+      userId: derivedUuid,
       properties: { tool: "interview_prep", mode: "coding_ocr" },
     });
 
@@ -111,11 +111,10 @@ export async function simulateSystemDesignAction(
   | { success: true; result: SystemDesignSimulationParsed }
   | { success: false; error: string }
 > {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { success: false, error: "Not authenticated." };
+  const { userId } = await auth();
+  if (!userId) return { success: false, error: "Not authenticated." };
+  const derivedUuid = getUuidFromClerkId(userId);
+  const supabase = createSupabaseAdminClient();
 
   const usage = await canUseTool("interview_prep");
   if (!usage.allowed) {
@@ -126,7 +125,7 @@ export async function simulateSystemDesignAction(
     const result = await runSystemDesignSimulation(topologyJson, loadQps);
 
     await supabase.from("analyses").insert({
-      user_id: user.id,
+      user_id: derivedUuid,
       type: "interview_prep",
       result: result as unknown as Json,
       job_description: `System Design Simulator: ${loadQps} QPS`,
@@ -135,7 +134,7 @@ export async function simulateSystemDesignAction(
     await recordUsage("interview_prep");
     await track({
       event: AnalyticsEvents.ANALYSIS_RUN,
-      userId: user.id,
+      userId: derivedUuid,
       properties: { tool: "interview_prep", mode: "system_design" },
     });
 
@@ -152,11 +151,10 @@ export async function generateResumeQuestionsAction(
   | { success: true; result: CVQuestResumeQuestionsParsed }
   | { success: false; error: string }
 > {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { success: false, error: "Not authenticated." };
+  const { userId } = await auth();
+  if (!userId) return { success: false, error: "Not authenticated." };
+  const derivedUuid = getUuidFromClerkId(userId);
+  const supabase = createSupabaseAdminClient();
 
   const usage = await canUseTool("interview_prep");
   if (!usage.allowed) {
@@ -168,7 +166,7 @@ export async function generateResumeQuestionsAction(
     .from("resumes")
     .select("raw_text")
     .eq("id", resumeId)
-    .eq("user_id", user.id)
+    .eq("user_id", derivedUuid)
     .single();
 
   if (fetchError || !resume?.raw_text) {
@@ -179,7 +177,7 @@ export async function generateResumeQuestionsAction(
     const result = await runCVQuestResumeQuestions(resume.raw_text);
 
     await supabase.from("analyses").insert({
-      user_id: user.id,
+      user_id: derivedUuid,
       resume_id: resumeId,
       type: "interview_prep",
       result: result as unknown as Json,
@@ -189,7 +187,7 @@ export async function generateResumeQuestionsAction(
     await recordUsage("interview_prep");
     await track({
       event: AnalyticsEvents.ANALYSIS_RUN,
-      userId: user.id,
+      userId: derivedUuid,
       properties: { tool: "interview_prep", mode: "cv_quest" },
     });
 
@@ -207,11 +205,8 @@ export async function transcribeAudioAction(
   | { success: true; text: string }
   | { success: false; error: string }
 > {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { success: false, error: "Not authenticated." };
+  const { userId } = await auth();
+  if (!userId) return { success: false, error: "Not authenticated." };
 
   try {
     const cleanBase64 = audioBase64.includes(",") ? audioBase64.split(",")[1] : audioBase64;

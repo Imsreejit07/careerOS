@@ -39,8 +39,7 @@ next-env.d.ts
 .vscode/
 .idea/
 
-# local development
-/scratch
-/cookies.txt
-/nul
-
+# local scratch and temp files
+cookies.txt
+scratch/
+nul

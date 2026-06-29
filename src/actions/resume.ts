@@ -1,15 +1,17 @@
 "use server";
 
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { extractPdfText, looksLikeResume } from "@/lib/pdf";
 import { runResumeAnalysis } from "@/lib/ai/tools";
 import { canUseTool, recordUsage } from "@/lib/usage";
 import { track, AnalyticsEvents } from "@/lib/analytics";
 import { AIError } from "@/lib/ai/gemini";
-import { FREE_LIMIT_PER_TOOL, MAX_RESUME_SIZE, ACCEPTED_RESUME_TYPES } from "@/lib/constants";
+import { MAX_RESUME_SIZE, ACCEPTED_RESUME_TYPES } from "@/lib/constants";
 import { hashInput } from "@/lib/utils";
 import type { ResumeAnalysisResult, Resume } from "@/types";
 import type { Database, Json } from "@/types/database";
+import { auth } from "@clerk/nextjs/server";
+import { getUuidFromClerkId } from "@/lib/clerk";
 
 // ============================================================================
 // Resume server actions: upload, analyze, list, delete.
@@ -22,11 +24,10 @@ export async function uploadResume(formData: FormData): Promise<
   | { success: true; resumeId: string }
   | { success: false; error: string }
 > {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { success: false, error: "Not authenticated." };
+  const { userId } = await auth();
+  if (!userId) return { success: false, error: "Not authenticated." };
+  const derivedUuid = getUuidFromClerkId(userId);
+  const supabase = createSupabaseAdminClient();
 
   const file = formData.get("file") as File | null;
   if (!file) return { success: false, error: "No file provided." };
@@ -59,7 +60,7 @@ export async function uploadResume(formData: FormData): Promise<
   }
 
   // Upload to Supabase Storage
-  const storagePath = `${user.id}/${Date.now()}-${file.name}`;
+  const storagePath = `${derivedUuid}/${Date.now()}-${file.name}`;
   const { error: uploadError } = await supabase.storage
     .from("resumes")
     .upload(storagePath, buffer, {
@@ -74,7 +75,7 @@ export async function uploadResume(formData: FormData): Promise<
   const { data: resume, error } = await supabase
     .from("resumes")
     .insert({
-      user_id: user.id,
+      user_id: derivedUuid,
       storage_path: storagePath,
       file_name: file.name,
       raw_text: rawText,
@@ -89,7 +90,7 @@ export async function uploadResume(formData: FormData): Promise<
 
   await track({
     event: AnalyticsEvents.RESUME_UPLOADED,
-    userId: user.id,
+    userId: derivedUuid,
     properties: { file_name: file.name, file_size: file.size },
   });
 
@@ -103,11 +104,10 @@ export async function analyzeResume(resumeId: string): Promise<
   | { success: true; analysisId: string; result: ResumeAnalysisResult }
   | { success: false; error: string }
 > {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { success: false, error: "Not authenticated." };
+  const { userId } = await auth();
+  if (!userId) return { success: false, error: "Not authenticated." };
+  const derivedUuid = getUuidFromClerkId(userId);
+  const supabase = createSupabaseAdminClient();
 
   // Check usage
   const usage = await canUseTool("resume_analysis");
@@ -123,7 +123,7 @@ export async function analyzeResume(resumeId: string): Promise<
     .from("resumes")
     .select("raw_text, id")
     .eq("id", resumeId)
-    .eq("user_id", user.id)
+    .eq("user_id", derivedUuid)
     .single();
 
   if (error || !resume?.raw_text) {
@@ -139,7 +139,7 @@ export async function analyzeResume(resumeId: string): Promise<
     const { data: analysis, error: insertError } = await supabase
       .from("analyses")
       .insert({
-        user_id: user.id,
+        user_id: derivedUuid,
         resume_id: resumeId,
         type: "resume_analysis" as const,
         input_hash: inputHash,
@@ -156,7 +156,7 @@ export async function analyzeResume(resumeId: string): Promise<
     await recordUsage("resume_analysis");
     await track({
       event: AnalyticsEvents.ANALYSIS_RUN,
-      userId: user.id,
+      userId: derivedUuid,
       properties: { tool: "resume_analysis", atsScore: result.atsScore },
     });
 
@@ -166,7 +166,7 @@ export async function analyzeResume(resumeId: string): Promise<
       err instanceof AIError ? err.message : "Analysis failed. Please try again.";
     await track({
       event: AnalyticsEvents.ANALYSIS_FAILED,
-      userId: user.id,
+      userId: derivedUuid,
       properties: { tool: "resume_analysis", error: msg },
     });
     return { success: false, error: msg };
@@ -177,17 +177,16 @@ export async function analyzeResume(resumeId: string): Promise<
  * Get a single analysis by ID (for the result page).
  */
 export async function getAnalysis(analysisId: string) {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return null;
+  const { userId } = await auth();
+  if (!userId) return null;
+  const derivedUuid = getUuidFromClerkId(userId);
+  const supabase = createSupabaseAdminClient();
 
   const { data } = await supabase
     .from("analyses")
     .select("*")
     .eq("id", analysisId)
-    .eq("user_id", user.id)
+    .eq("user_id", derivedUuid)
     .single();
 
   return data;
@@ -197,16 +196,15 @@ export async function getAnalysis(analysisId: string) {
  * List user's resumes.
  */
 export async function listResumes(): Promise<Resume[]> {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return [];
+  const { userId } = await auth();
+  if (!userId) return [];
+  const derivedUuid = getUuidFromClerkId(userId);
+  const supabase = createSupabaseAdminClient();
 
   const { data } = await supabase
     .from("resumes")
     .select("*")
-    .eq("user_id", user.id)
+    .eq("user_id", derivedUuid)
     .order("created_at", { ascending: false });
 
   return (data as Resume[]) || [];
@@ -216,17 +214,16 @@ export async function listResumes(): Promise<Resume[]> {
  * Delete a resume and its storage file.
  */
 export async function deleteResume(resumeId: string): Promise<boolean> {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return false;
+  const { userId } = await auth();
+  if (!userId) return false;
+  const derivedUuid = getUuidFromClerkId(userId);
+  const supabase = createSupabaseAdminClient();
 
   const { data: resume } = await supabase
     .from("resumes")
     .select("storage_path")
     .eq("id", resumeId)
-    .eq("user_id", user.id)
+    .eq("user_id", derivedUuid)
     .single();
 
   if (!resume) return false;
@@ -243,23 +240,22 @@ export async function savePastedResume(
   text: string,
   fileName = "Pasted Resume.txt"
 ): Promise<{ success: true; resumeId: string } | { success: false; error: string }> {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { success: false, error: "Not authenticated." };
+  const { userId } = await auth();
+  if (!userId) return { success: false, error: "Not authenticated." };
+  const derivedUuid = getUuidFromClerkId(userId);
+  const supabase = createSupabaseAdminClient();
 
   if (!text || text.trim().length < 50) {
     return { success: false, error: "Text too short. Please paste a complete resume." };
   }
 
   // Use a pseudo path for the manual resume since it's not stored in supabase storage buckets
-  const storagePath = `manual/${user.id}/${Date.now()}-pasted.txt`;
+  const storagePath = `manual/${derivedUuid}/${Date.now()}-pasted.txt`;
   
   const { data: resume, error } = await supabase
     .from("resumes")
     .insert({
-      user_id: user.id,
+      user_id: derivedUuid,
       storage_path: storagePath,
       file_name: fileName,
       raw_text: text,
@@ -274,10 +270,9 @@ export async function savePastedResume(
 
   await track({
     event: AnalyticsEvents.RESUME_UPLOADED,
-    userId: user.id,
+    userId: derivedUuid,
     properties: { file_name: fileName, is_pasted: true },
   });
 
   return { success: true, resumeId: resume.id };
 }
-

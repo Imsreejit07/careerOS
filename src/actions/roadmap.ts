@@ -1,7 +1,9 @@
 "use server";
 
-import { createSupabaseServerClient, getCachedAuthUser } from "@/lib/supabase/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { parseResumeProfile } from "@/lib/matcher";
+import { auth } from "@clerk/nextjs/server";
+import { getUuidFromClerkId } from "@/lib/clerk";
 
 interface SkillNode {
   id: string;
@@ -40,18 +42,20 @@ export interface RoadmapResponse {
 }
 
 export async function getRoadmapData(): Promise<RoadmapResponse> {
-  const supabase = await createSupabaseServerClient();
-  const user = await getCachedAuthUser();
+  const { userId } = await auth();
 
-  if (!user) {
+  if (!userId) {
     throw new Error("Not authenticated");
   }
+
+  const derivedUuid = getUuidFromClerkId(userId);
+  const supabase = createSupabaseAdminClient();
 
   // Fetch the latest resume
   const { data: resumes } = await supabase
     .from("resumes")
     .select("*")
-    .eq("user_id", user.id)
+    .eq("user_id", derivedUuid)
     .order("created_at", { ascending: false });
 
   const latestResume = resumes?.[0];

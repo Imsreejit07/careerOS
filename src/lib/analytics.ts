@@ -1,5 +1,5 @@
 import "server-only";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import type { Json } from "@/types/database";
 
 // ============================================================================
@@ -34,7 +34,7 @@ export interface TrackArgs {
 export async function track({ event, userId, properties = {} }: TrackArgs) {
   try {
     // First-party mirror (best-effort)
-    const supabase = await createSupabaseServerClient();
+    const supabase = createSupabaseAdminClient();
     await supabase.from("analytics_events").insert({
       user_id: userId ?? null,
       event,

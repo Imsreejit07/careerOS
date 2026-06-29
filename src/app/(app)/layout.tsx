@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getCachedAuthUser, getCachedProfile } from "@/lib/supabase/server";
+import { getCurrentProfile } from "@/actions/auth";
 import { Sidebar } from "@/components/dashboard/sidebar";
 import { Topbar } from "@/components/dashboard/topbar";
 import type { Profile } from "@/types";
@@ -9,28 +9,14 @@ export default async function AppLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const user = await getCachedAuthUser();
+  const profile = await getCurrentProfile();
 
   // Double-check auth (middleware should have caught this, but be safe)
-  if (!user) {
+  if (!profile) {
     redirect("/login");
   }
 
-  const profile = await getCachedProfile(user.id);
-
-  // Profile should always exist (trigger creates it), but handle edge case
-  const p: Profile = profile ?? {
-    id: user.id,
-    email: user.email || "",
-    full_name: null,
-    plan: "free",
-    stripe_customer_id: null,
-    stripe_subscription_id: null,
-    lifetime_purchase_at: null,
-    current_period_end: null,
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  };
+  const p: Profile = profile as Profile;
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">

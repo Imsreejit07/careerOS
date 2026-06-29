@@ -4,6 +4,7 @@ import "./globals.css";
 import { ThemeProvider } from "@/providers/theme";
 import { PostHogProvider } from "@/providers/posthog";
 import { Toaster } from "@/components/ui/sonner";
+import { ClerkProvider } from "@clerk/nextjs";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -55,15 +56,17 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body className={`${inter.variable} ${plusJakartaSans.variable} ${instrumentSerif.variable} font-sans`}>
-        <ThemeProvider>
-          <PostHogProvider>
-            {children}
-            <Toaster />
-          </PostHogProvider>
-        </ThemeProvider>
-      </body>
-    </html>
+    <ClerkProvider>
+      <html lang="en" suppressHydrationWarning>
+        <body className={`${inter.variable} ${plusJakartaSans.variable} ${instrumentSerif.variable} font-sans`}>
+          <ThemeProvider>
+            <PostHogProvider>
+              {children}
+              <Toaster />
+            </PostHogProvider>
+          </ThemeProvider>
+        </body>
+      </html>
+    </ClerkProvider>
   );
 }

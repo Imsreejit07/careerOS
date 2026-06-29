@@ -1,41 +1,95 @@
 "use client";
 
-import { Suspense } from "react";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, LogIn, ArrowRight } from "lucide-react";
+import { Loader2, LogIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "@/components/ui/sonner";
-import { signIn } from "@/actions/auth";
 import { Logo } from "@/components/brand/Logo";
+import { useSignIn } from "@clerk/nextjs/legacy";
 
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [loading, setLoading] = useState(false);
+  const { isLoaded, signIn, setActive } = useSignIn();
+  
+  const [mode, setMode] = useState<"signin" | "forgot_email" | "forgot_reset">("signin");
+  const [emailForReset, setEmailForReset] = useState("");
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!isLoaded) return;
     setLoading(true);
-    const fd = new FormData(e.currentTarget);
-    const result = await signIn(fd);
-    setLoading(false);
 
-    if (result.success) {
-      toast.success("Welcome back to CareerOS!");
-      router.push(result.redirectTo);
-    } else {
-      toast.error(result.error);
+    const fd = new FormData(e.currentTarget);
+    const email = fd.get("email") as string;
+
+    try {
+      if (mode === "signin") {
+        const password = fd.get("password") as string;
+        const result = await signIn.create({
+          identifier: email,
+          password,
+        });
+
+        if (result.status === "complete") {
+          await setActive({ session: result.createdSessionId });
+          toast.success("Welcome back to CareerOS!");
+          router.push("/dashboard");
+        } else {
+          toast.error("Platform authorization check not completed.");
+        }
+      } else if (mode === "forgot_email") {
+        await signIn.create({
+          strategy: "reset_password_email_code",
+          identifier: email,
+        });
+        setEmailForReset(email);
+        setMode("forgot_reset");
+        toast.success("Security reset token dispatched to inbox!");
+      } else if (mode === "forgot_reset") {
+        const code = fd.get("code") as string;
+        const password = fd.get("password") as string;
+        const result = await signIn.attemptFirstFactor({
+          strategy: "reset_password_email_code",
+          code,
+          password,
+        });
+
+        if (result.status === "complete") {
+          await setActive({ session: result.createdSessionId });
+          toast.success("Security phrase updated! Session authorized.");
+          router.push("/dashboard");
+        } else {
+          toast.error("Password reset could not be authorized.");
+        }
+      }
+    } catch (err: unknown) {
+      const clerkError = err as { errors?: { message: string }[]; message?: string };
+      toast.error(clerkError.errors?.[0]?.message || clerkError.message || "An authentication error occurred.");
+    } finally {
+      setLoading(false);
     }
   }
 
-  const handleGoogleSignIn = () => {
-    toast.success("Google single-sign-on sequence initiated.");
+  const handleGoogleSignIn = async () => {
+    if (!isLoaded) return;
+    try {
+      await signIn.authenticateWithRedirect({
+        strategy: "oauth_google",
+        redirectUrl: "/sso-callback",
+        redirectUrlComplete: "/dashboard",
+      });
+    } catch (err: unknown) {
+      const errorMsg = err instanceof Error ? err.message : "An unexpected error occurred during Google sign in.";
+      toast.error(errorMsg);
+    }
   };
 
   return (
@@ -53,11 +107,17 @@ function LoginForm() {
       <Card className="premium-glass luxury-border border-none bg-white/[0.01] rounded-2xl shadow-2xl">
         <form onSubmit={handleSubmit}>
           <CardHeader className="pb-4">
-            <CardTitle className="text-base font-bold text-white font-display">Sign in</CardTitle>
+            <CardTitle className="text-base font-bold text-white font-display">
+              {mode === "signin" && "Sign in"}
+              {mode === "forgot_email" && "Reset Password"}
+              {mode === "forgot_reset" && "Enter Reset Code"}
+            </CardTitle>
             <CardDescription className="text-xs text-neutral-400">
-              {searchParams.get("confirmed") === "0"
-                ? "An verification token has been routed to your inbox. Check to confirm."
-                : "Enter access credentials to continue."}
+              {mode === "signin" && (searchParams.get("confirmed") === "0"
+                ? "A verification token has been routed to your inbox. Check to confirm."
+                : "Enter access credentials to continue.")}
+              {mode === "forgot_email" && "Enter your email to receive a security verification code."}
+              {mode === "forgot_reset" && `Check your email inbox for the code sent to ${emailForReset}.`}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4 text-xs">
@@ -68,32 +128,64 @@ function LoginForm() {
                 name="email"
                 type="email"
                 placeholder="developer@careeros.com"
+                defaultValue={emailForReset}
                 required
                 autoComplete="email"
+                disabled={mode === "forgot_reset"}
                 className="bg-black/30 border-white/5 focus:border-[#5ed29c]/40 text-xs h-9.5 rounded-xl"
               />
             </div>
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="password" className="text-neutral-300 font-semibold">Key Phrase</Label>
-                <button
-                  type="button"
-                  onClick={() => toast.info("Password recovery options routed to server log.")}
-                  className="text-[10px] text-neutral-400 hover:text-[#5ed29c] hover:underline"
-                >
-                  Forgot password?
-                </button>
+            
+            {mode === "signin" && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="password" className="text-neutral-300 font-semibold">Key Phrase</Label>
+                  <button
+                    type="button"
+                    onClick={() => setMode("forgot_email")}
+                    className="text-[10px] text-neutral-400 hover:text-[#5ed29c] hover:underline"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+                <Input
+                  id="password"
+                  name="password"
+                  type="password"
+                  placeholder="••••••••"
+                  required
+                  autoComplete="current-password"
+                  className="bg-black/30 border-white/5 focus:border-[#5ed29c]/40 text-xs h-9.5 rounded-xl"
+                />
               </div>
-              <Input
-                id="password"
-                name="password"
-                type="password"
-                placeholder="••••••••"
-                required
-                autoComplete="current-password"
-                className="bg-black/30 border-white/5 focus:border-[#5ed29c]/40 text-xs h-9.5 rounded-xl"
-              />
-            </div>
+            )}
+
+            {mode === "forgot_reset" && (
+              <>
+                <div className="space-y-2">
+                  <Label htmlFor="code" className="text-neutral-300 font-semibold">Reset Code</Label>
+                  <Input
+                    id="code"
+                    name="code"
+                    type="text"
+                    placeholder="123456"
+                    required
+                    className="bg-black/30 border-white/5 focus:border-[#5ed29c]/40 text-xs h-9.5 rounded-xl"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="password" className="text-neutral-300 font-semibold">New Key Phrase</Label>
+                  <Input
+                    id="password"
+                    name="password"
+                    type="password"
+                    placeholder="••••••••"
+                    required
+                    className="bg-black/30 border-white/5 focus:border-[#5ed29c]/40 text-xs h-9.5 rounded-xl"
+                  />
+                </div>
+              </>
+            )}
           </CardContent>
           <CardFooter className="flex flex-col gap-3 pt-2">
             <Button
@@ -106,54 +198,72 @@ function LoginForm() {
               ) : (
                 <LogIn className="h-4 w-4 mr-1.5" />
               )}
-              Unlock Account Dashboard
+              {mode === "signin" && "Unlock Account Dashboard"}
+              {mode === "forgot_email" && "Send Verification Code"}
+              {mode === "forgot_reset" && "Update Security Phrase"}
             </Button>
 
-            {/* Separator lines */}
-            <div className="relative flex py-2 items-center w-full">
-              <div className="flex-grow border-t border-white/[0.06]" />
-              <span className="flex-shrink mx-3 text-[9px] text-neutral-500 font-bold uppercase tracking-wider">or</span>
-              <div className="flex-grow border-t border-white/[0.06]" />
-            </div>
+            {mode !== "signin" && (
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setMode("signin")}
+                className="w-full text-neutral-400 hover:text-white text-xs h-9.5"
+              >
+                Back to Sign In
+              </Button>
+            )}
 
-            {/* Google Authentication Button */}
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleGoogleSignIn}
-              className="w-full border-white/10 bg-white/5 hover:bg-white/10 text-white text-xs h-9.5 rounded-xl flex items-center justify-center gap-2"
-            >
-              {/* Custom SVG Google Icon */}
-              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none">
-                <path
-                  d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                  fill="#4285F4"
-                />
-                <path
-                  d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                  fill="#34A853"
-                />
-                <path
-                  d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-                  fill="#FBBC05"
-                />
-                <path
-                  d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-                  fill="#EA4335"
-                />
-              </svg>
-              Continue with Google Authority
-            </Button>
+            {mode === "signin" && (
+              <>
+                {/* Separator lines */}
+                <div className="relative flex py-2 items-center w-full">
+                  <div className="flex-grow border-t border-white/[0.06]" />
+                  <span className="flex-shrink mx-3 text-[9px] text-neutral-500 font-bold uppercase tracking-wider">or</span>
+                  <div className="flex-grow border-t border-white/[0.06]" />
+                </div>
 
-            <p className="text-center text-xs text-neutral-400 mt-2">
-              New candidate?{" "}
-              <Link href="/signup" className="font-semibold text-[#5ed29c] hover:underline">
-                Generate account credentials
-              </Link>
-            </p>
+                {/* Google Authentication Button */}
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleGoogleSignIn}
+                  className="w-full border-white/10 bg-white/5 hover:bg-white/10 text-white text-xs h-9.5 rounded-xl flex items-center justify-center gap-2"
+                >
+                  <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none">
+                    <path
+                      d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                      fill="#4285F4"
+                    />
+                    <path
+                      d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                      fill="#34A853"
+                    />
+                    <path
+                      d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+                      fill="#FBBC05"
+                    />
+                    <path
+                      d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+                      fill="#EA4335"
+                    />
+                  </svg>
+                  Continue with Google Authority
+                </Button>
+
+                <p className="text-center text-xs text-neutral-400 mt-2">
+                  New candidate?{" "}
+                  <Link href="/signup" className="font-semibold text-[#5ed29c] hover:underline">
+                    Generate account credentials
+                  </Link>
+                </p>
+              </>
+            )}
           </CardFooter>
         </form>
       </Card>
+      {/* Clerk Bot Protection CAPTCHA container */}
+      <div id="clerk-captcha" />
     </div>
   );
 }
