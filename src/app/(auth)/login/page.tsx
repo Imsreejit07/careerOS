@@ -19,7 +19,7 @@ function LoginForm() {
   const [loading, setLoading] = useState(false);
   const { isLoaded, signIn, setActive } = useSignIn();
   
-  const [mode, setMode] = useState<"signin" | "forgot_email" | "forgot_reset">("signin");
+  const [mode, setMode] = useState<"signin" | "forgot_email" | "forgot_reset" | "verify_trust">("signin");
   const [emailForReset, setEmailForReset] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
@@ -44,8 +44,34 @@ function LoginForm() {
           await setActive({ session: result.createdSessionId });
           toast.success("Welcome back to CareerOS!");
           router.push("/dashboard");
+        } else if (result.status === "needs_client_trust") {
+          const emailFactor = result.supportedSecondFactors?.find(
+            (f: any) => f.strategy === "email_code"
+          );
+          if (emailFactor) {
+            await signIn.prepareSecondFactor({ strategy: "email_code" });
+            setEmailForReset(email);
+            setMode("verify_trust");
+            toast.info("Security check: Code dispatched to your email address.");
+          } else {
+            toast.error("Unrecognized device. Please verify your identity or disable Client Trust in Clerk.");
+          }
         } else {
           toast.error("Platform authorization check not completed. Status: " + result.status);
+        }
+      } else if (mode === "verify_trust") {
+        const code = fd.get("code") as string;
+        const result = await signIn.attemptSecondFactor({
+          strategy: "email_code",
+          code,
+        });
+
+        if (result.status === "complete") {
+          await setActive({ session: result.createdSessionId });
+          toast.success("Device trusted! Welcome back to CareerOS.");
+          router.push("/dashboard");
+        } else {
+          toast.error("Device verification could not be authorized. Status: " + result.status);
         }
       } else if (mode === "forgot_email") {
         await signIn.create({
@@ -113,6 +139,7 @@ function LoginForm() {
               {mode === "signin" && "Sign in"}
               {mode === "forgot_email" && "Reset Password"}
               {mode === "forgot_reset" && "Enter Reset Code"}
+              {mode === "verify_trust" && "Verify Device"}
             </CardTitle>
             <CardDescription className="text-xs text-neutral-400">
               {mode === "signin" && (searchParams.get("confirmed") === "0"
@@ -120,6 +147,7 @@ function LoginForm() {
                 : "Enter access credentials to continue.")}
               {mode === "forgot_email" && "Enter your email to receive a security verification code."}
               {mode === "forgot_reset" && `Check your email inbox for the code sent to ${emailForReset}.`}
+              {mode === "verify_trust" && `We detected sign-in from an unrecognized device. Enter the code sent to ${emailForReset}.`}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4 text-xs">
@@ -133,10 +161,24 @@ function LoginForm() {
                 defaultValue={emailForReset}
                 required
                 autoComplete="email"
-                disabled={mode === "forgot_reset"}
+                disabled={mode === "forgot_reset" || mode === "verify_trust"}
                 className="bg-black/30 border-white/5 focus:border-[#5ed29c]/40 text-xs h-9.5 rounded-xl"
               />
             </div>
+
+            {mode === "verify_trust" && (
+              <div className="space-y-2 animate-pulse-subtle">
+                <Label htmlFor="code" className="text-neutral-300 font-semibold">Security Code</Label>
+                <Input
+                  id="code"
+                  name="code"
+                  type="text"
+                  placeholder="123456"
+                  required
+                  className="bg-black/30 border-white/5 focus:border-[#5ed29c]/40 text-xs h-9.5 rounded-xl"
+                />
+              </div>
+            )}
             
             {mode === "signin" && (
               <div className="space-y-2">
@@ -229,6 +271,7 @@ function LoginForm() {
               {mode === "signin" && "Unlock Account Dashboard"}
               {mode === "forgot_email" && "Send Verification Code"}
               {mode === "forgot_reset" && "Update Security Phrase"}
+              {mode === "verify_trust" && "Verify Device Access"}
             </Button>
 
             {mode !== "signin" && (
