@@ -10,6 +10,8 @@ const isProtectedRoute = createRouteMatcher([
   "/linkedin(.*)",
   "/career-roadmap(.*)",
   "/tracker(.*)",
+  "/settings(.*)",
+  "/upgrade(.*)",
 ]);
 
 const isPublicAuthRoute = createRouteMatcher([

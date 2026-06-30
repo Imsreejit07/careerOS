@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import { useRouter } from "next/navigation";
 import { Check, Loader2, Sparkles, Zap, Infinity as Inf } from "lucide-react";
@@ -31,6 +31,12 @@ function UpgradeContent() {
   const canceled = searchParams.get("canceled") === "1";
   const preset = searchParams.get("plan") as "pro" | "lifetime" | null;
 
+  useEffect(() => {
+    if (canceled) {
+      toast.error("Stripe checkout cancelled.");
+    }
+  }, [canceled]);
+
   if (success) {
     return (
       <div className="mx-auto max-w-md text-center animate-fade-in py-16 text-neutral-200">
@@ -49,10 +55,6 @@ function UpgradeContent() {
         </Button>
       </div>
     );
-  }
-
-  if (canceled) {
-    toast.error("Stripe checkout cancelled.");
   }
 
   async function handleCheckout(plan: "pro" | "lifetime") {

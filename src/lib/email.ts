@@ -1,8 +1,11 @@
 import { Resend } from "resend";
 import { after } from "next/server";
 
-const resendApiKey = process.env.RESEND_API_KEY || "re_2PWJkGU7_7uJNmfSngbBtcoWnwhesf3ey";
-const resend = new Resend(resendApiKey);
+const resendApiKey = process.env.RESEND_API_KEY;
+if (!resendApiKey) {
+  console.warn("[Email Service] RESEND_API_KEY is not configured. Email delivery will be disabled.");
+}
+const resend = new Resend(resendApiKey || "");
 
 interface SendEmailParams {
   to: string | string[];
