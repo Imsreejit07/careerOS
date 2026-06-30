@@ -46,7 +46,7 @@ function LoginForm() {
           router.push("/dashboard");
         } else if (result.status === "needs_client_trust") {
           const emailFactor = result.supportedSecondFactors?.find(
-            (f: any) => f.strategy === "email_code"
+            (f) => (f as { strategy: string }).strategy === "email_code"
           );
           if (emailFactor) {
             await signIn.prepareSecondFactor({ strategy: "email_code" });
