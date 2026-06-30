@@ -43,7 +43,7 @@ function LoginForm() {
           toast.success("Welcome back to CareerOS!");
           router.push("/dashboard");
         } else {
-          toast.error("Platform authorization check not completed.");
+          toast.error("Platform authorization check not completed. Status: " + result.status);
         }
       } else if (mode === "forgot_email") {
         await signIn.create({
