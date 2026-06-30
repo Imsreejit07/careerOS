@@ -1,68 +1,50 @@
-# CareerOS
+# CareerOS 🚀
 
-AI-powered career operating system. Everything a student or early-career professional needs to land interviews — in one dashboard.
+**Everything you need to land interviews — in one unified workspace.**
 
-## Features
+CareerOS is an elite, AI-driven career optimization intelligence platform designed to help job seekers bypass ATS screens, prepare for intense technical interviews, map out custom roadmap skill trees, and manage their application pipeline.
 
-- **Resume Analyzer** — ATS score, health score, keyword analysis, recruiter feedback
-- **Job Match** — Paste a JD, see match percentage, missing skills, improvement plan
-- **Resume Tailoring** — Rewrite your resume to maximize match for a specific role
-- **Cover Letter Generator** — Tailored cover letters from your resume + JD
-- **Interview Prep** — Technical/behavioral questions, STAR examples, prep tips
-- **LinkedIn Optimizer** — Optimized headline, about section, and skill recommendations
-- **Application Tracker** — Kanban board for tracking every application
+---
 
-## Tech Stack
+## 🌟 Key Features
 
-| Layer | Technology |
-|-------|-----------|
-| Framework | Next.js 15 (App Router, Server Actions, RSC) |
-| Language | TypeScript (strict) |
-| Styling | Tailwind CSS + shadcn/ui |
-| Auth | Supabase Auth (email + Google OAuth) |
-| Database | Supabase Postgres (RLS, RPCs, triggers) |
-| Storage | Supabase Storage (resume PDFs) |
-| AI | Gemini 1.5 Flash (free tier, structured JSON output) |
-| Payments | Stripe (Pro monthly + Lifetime one-off) |
-| Analytics | PostHog (optional, free tier) |
-| Hosting | Vercel (free tier) |
+### 1. ATS Resume Diagnostics 📄
+- **ATS Score Engine:** Instantly audit and grade resumes against modern applicant tracking systems.
+- **Keyword & Coverage Gap Analysis:** Pinpoint missing critical industry keywords and skill sets.
+- **Scanned PDF Support:** Optical Character Recognition (OCR) fallback processes scanned resumes automatically.
 
-## Getting Started
+### 2. Tailored Resume & Job Matcher 🎯
+- **Job Description Matcher:** Cross-reference your resume text against any target job description to verify coverage.
+- **AI Resume Tailoring:** Auto-generate an optimized resume draft custom-targeted to a specific role.
 
-See [DEPLOY.md](DEPLOY.md) for complete setup and deployment instructions.
+### 3. Cover Letter Generator ✍️
+- **Tailored Pitches:** Generate customized, compelling cover letters matching the tone and technical requirements of the job description.
 
-## Quick Start
+### 4. Interactive Career Roadmap 🗺️
+- **Skill Tree Map:** Dynamically generate interactive roadmaps for targeted roles (e.g. Frontend Engineer, DevOps).
+- **Skill Gap Auditing:** Visual indicator of steps and skill gaps remaining to reach milestone levels.
 
-```bash
-npm install
-cp .env.local.example .env.local
-# Fill in your env vars (see DEPLOY.md)
-npm run dev
-```
+### 5. Unified Application Tracker 📋
+- **Kanban Board:** Manage your target opportunities from 'Wishlist' through 'Interviewing' and 'Offer Received'.
+- **Timeline Logs:** Track the velocity of your job hunt in real-time.
 
-Open http://localhost:3000.
+### 6. Interactive Interview Prep Kit 🎓
+- **Speech & Logic Simulator:** Record verbal answers to target questions. The system transcribes the speech and provides dynamic analysis.
+- **Coding OCR Solver:** Upload screenshots of coding challenges to receive instant algorithmic solutions and optimize time complexity.
+- **System Design Simulator:** Simulate infrastructure loads on custom network topology diagrams.
 
-## Business Model
+### 7. LinkedIn Optimizer 🌐
+- **Skill Gaps audit:** Maximize profile searchability and search engine impressions.
 
-| Plan | Price | Limits |
-|------|-------|--------|
-| Free | ₹0 | 2 uses per tool per month |
-| Pro | ₹299/mo | Unlimited everything |
-| Lifetime | ₹999 one-time | Unlimited forever |
+---
 
-## Project Structure
+## 🛠️ The Tech Stack
 
-```
-src/
-├── app/          # 18 routes (pages + API)
-├── components/   # 25+ UI components (shadcn + custom)
-├── lib/          # Core modules (supabase, AI, stripe, analytics, utils)
-├── actions/      # Server actions (auth, resume, analyze, tracker, billing)
-├── providers/    # Theme + PostHog
-├── types/        # TypeScript definitions + Supabase DB types
-└── middleware.ts  # Auth gate
-```
-
-## License
-
-All rights reserved. This is a commercial product.
+- **Framework:** Next.js 15 (App Router)
+- **Database:** Supabase (PostgreSQL with RLS policy locks)
+- **Authentication:** Clerk SDK (Google OAuth + Email Verification)
+- **AI Infrastructure:** Google Gemini Pro / Flash Lite API
+- **Billing Gateway:** Stripe API (staged for subscriptions)
+- **Background Actions:** Next.js 15 native `after()` async handler
+- **Email Delivery:** Resend SDK
+- **Telemetry:** PostHog Analytics
