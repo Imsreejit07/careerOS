@@ -15,21 +15,31 @@ const isProtectedRoute = createRouteMatcher([
 ]);
 
 const isPublicAuthRoute = createRouteMatcher([
+  "/",
   "/login(.*)",
   "/signup(.*)",
+  "/sso-callback(.*)",
 ]);
 
 export default clerkMiddleware(async (auth, req) => {
-  const session = await auth();
+  // ────────────────────────────────────────────────────────────
+  // CRITICAL: If this is a Clerk handshake (e.g. OAuth returning),
+  // let Clerk handle it completely — do NOT interfere.
+  // ────────────────────────────────────────────────────────────
+  if (req.nextUrl.searchParams.has("__clerk_handshake")) {
+    return NextResponse.next();
+  }
 
-  // If user is authenticated and tries to visit login/signup, redirect to dashboard
-  if (session.userId && isPublicAuthRoute(req)) {
+  const { userId } = await auth();
+
+  // If user is already signed in and visits login/signup, redirect to dashboard
+  if (userId && isPublicAuthRoute(req)) {
     return NextResponse.redirect(new URL("/dashboard", req.url));
   }
 
   // Protect authenticated routes
-  if (isProtectedRoute(req)) {
-    await auth.protect();
+  if (isProtectedRoute(req) && !userId) {
+    return NextResponse.redirect(new URL("/login", req.url));
   }
 });
 

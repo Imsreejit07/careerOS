@@ -55,74 +55,45 @@ export async function getDashboardData(userId?: string): Promise<DashboardData> 
   const weeklyWindowStart = new Date();
   weeklyWindowStart.setDate(weeklyWindowStart.getDate() - 7);
 
-  // Run database queries in parallel
+  // Run consolidated database queries in parallel (4 total queries)
   const [
-    resumesCountRes,
-    analysesCountRes,
-    applicationsCountRes,
-    weeklyAnalysesCountRes,
-    applicationsStatusRes,
     resumesRes,
     analysesRes,
     appsRes,
-    latestResumeAnalysisRes,
+    profileRes,
   ] = await Promise.all([
     supabase
       .from("resumes")
-      .select("*", { count: "exact", head: true })
+      .select("*")
       .eq("user_id", activeUserId)
       .order("created_at", { ascending: false }),
     supabase
       .from("analyses")
-      .select("*", { count: "exact", head: true })
+      .select("*")
       .eq("user_id", activeUserId)
       .order("created_at", { ascending: false }),
     supabase
       .from("applications")
-      .select("*", { count: "exact", head: true })
+      .select("*")
       .eq("user_id", activeUserId)
       .order("updated_at", { ascending: false }),
     supabase
-      .from("analyses")
-      .select("*", { count: "exact", head: true })
-      .eq("user_id", activeUserId)
-      .gte("created_at", weeklyWindowStart.toISOString()),
-    supabase
-      .from("applications")
-      .select("status")
-      .eq("user_id", activeUserId),
-    supabase
-      .from("resumes")
-      .select("*")
-      .eq("user_id", activeUserId)
-      .order("created_at", { ascending: false }),
-    supabase
-      .from("analyses")
-      .select("*")
-      .eq("user_id", activeUserId)
-      .order("created_at", { ascending: false })
-      .limit(5),
-    supabase
-      .from("applications")
-      .select("*")
-      .eq("user_id", activeUserId)
-      .order("updated_at", { ascending: false })
-      .limit(10),
-    supabase
-      .from("analyses")
-      .select("*")
-      .eq("user_id", activeUserId)
-      .eq("type", "resume_analysis")
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle()
+      .from("profiles")
+      .select("created_at, email")
+      .eq("id", activeUserId)
+      .maybeSingle(),
   ]);
 
   const resumes = (resumesRes.data as Resume[]) || [];
-  const recentAnalyses = (analysesRes.data as unknown as Analysis[]) || [];
+  const allAnalyses = (analysesRes.data as unknown as Analysis[]) || [];
+  const recentAnalyses = allAnalyses.slice(0, 5);
   const applications = (appsRes.data as Application[]) || [];
-  const latestResumeAnalysis = latestResumeAnalysisRes.data;
-  const applicationsByStatus = ((applicationsStatusRes.data as Array<{ status: string | null }> | null) || []).reduce<Record<string, number>>((acc, row) => {
+  const profile = profileRes.data;
+
+  const weeklyAnalysesCount = allAnalyses.filter((a) => new Date(a.created_at) >= weeklyWindowStart).length;
+  const latestResumeAnalysis = allAnalyses.find((a) => a.type === "resume_analysis");
+
+  const applicationsByStatus = applications.reduce<Record<string, number>>((acc, row) => {
     const status = row.status || "unknown";
     acc[status] = (acc[status] || 0) + 1;
     return acc;
@@ -235,23 +206,15 @@ export async function getDashboardData(userId?: string): Promise<DashboardData> 
   // 4. Construct live workspace timeline events
   const timelineEvents: { title: string; time: string; timestamp: number; desc: string; status: "success" | "info" }[] = [];
 
-  // Profile Provision Event (Base event)
-  try {
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("created_at, email")
-      .eq("id", activeUserId)
-      .single();
-    if (profile) {
-      timelineEvents.push({
-        title: "Workspace Provisioned",
-        time: timeAgo(profile.created_at),
-        timestamp: new Date(profile.created_at).getTime(),
-        desc: `Career Operating System shell initialized for account: ${profile.email}.`,
-        status: "info",
-      });
-    }
-  } catch {}
+  if (profile) {
+    timelineEvents.push({
+      title: "Workspace Provisioned",
+      time: timeAgo(profile.created_at),
+      timestamp: new Date(profile.created_at).getTime(),
+      desc: `Career Operating System shell initialized for account: ${profile.email}.`,
+      status: "info",
+    });
+  }
 
   // Resumes Uploaded Events
   resumes.slice(0, 3).forEach((r) => {
@@ -314,11 +277,11 @@ export async function getDashboardData(userId?: string): Promise<DashboardData> 
       status: e.status,
     })),
     stats: {
-      resumes_count: resumesCountRes.count || 0,
-      analyses_count: analysesCountRes.count || 0,
-      applications_count: applicationsCountRes.count || 0,
+      resumes_count: resumes.length,
+      analyses_count: allAnalyses.length,
+      applications_count: applications.length,
       applications_by_status: applicationsByStatus,
-      weekly_analyses: weeklyAnalysesCountRes.count || 0,
+      weekly_analyses: weeklyAnalysesCount,
     },
   };
 }

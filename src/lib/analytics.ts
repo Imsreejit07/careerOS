@@ -31,31 +31,33 @@ export interface TrackArgs {
  * Track an event from the server. Persists to analytics_events and forwards
  * to PostHog if a key is configured. Never throws.
  */
-export async function track({ event, userId, properties = {} }: TrackArgs) {
-  try {
-    // First-party mirror (best-effort)
-    const supabase = createSupabaseAdminClient();
-    await supabase.from("analytics_events").insert({
-      user_id: userId ?? null,
-      event,
-      properties: properties as unknown as Json,
-    });
-  } catch {
-    // non-fatal
-  }
-
-  try {
-    const ph = await getPosthog();
-    if (ph && userId) {
-      ph.capture({
-        distinctId: userId,
+export function track({ event, userId, properties = {} }: TrackArgs) {
+  void (async () => {
+    try {
+      // First-party mirror (best-effort)
+      const supabase = createSupabaseAdminClient();
+      await supabase.from("analytics_events").insert({
+        user_id: userId ?? null,
         event,
-        properties,
+        properties: properties as unknown as Json,
       });
+    } catch {
+      // non-fatal
     }
-  } catch {
-    // non-fatal
-  }
+
+    try {
+      const ph = await getPosthog();
+      if (ph && userId) {
+        ph.capture({
+          distinctId: userId,
+          event,
+          properties,
+        });
+      }
+    } catch {
+      // non-fatal
+    }
+  })();
 }
 
 export const AnalyticsEvents = {

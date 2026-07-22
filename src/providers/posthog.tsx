@@ -11,7 +11,7 @@ import { useEffect } from "react";
 export function PostHogProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const key = process.env.NEXT_PUBLIC_POSTHOG_KEY;
-    if (!key || typeof window === "undefined") return;
+    if (!key || typeof window === "undefined" || process.env.NODE_ENV === "development") return;
     if (posthog.__loaded) return;
 
     posthog.init(key, {

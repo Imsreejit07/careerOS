@@ -107,6 +107,7 @@ export function Sidebar({ plan, email, fullName }: SidebarProps) {
             <Link
               key={item.href}
               href={item.href}
+              prefetch={true}
               className={cn(
                 "group flex items-center rounded-xl p-2.5 text-xs font-semibold tracking-wide transition-all relative overflow-hidden",
                 isActive

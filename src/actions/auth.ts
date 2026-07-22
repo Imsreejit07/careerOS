@@ -1,5 +1,6 @@
 "use server";
 
+import { cache } from "react";
 import { revalidatePath } from "next/cache";
 import { createClerkClient, currentUser } from "@clerk/nextjs/server";
 import { getUuidFromClerkId } from "@/lib/clerk";
@@ -27,10 +28,38 @@ export async function getCurrentUser() {
 }
 
 /**
- * Get the current user's profile. Returns null if not logged in.
- * If the profile does not exist in the database, it syncs/creates it.
+ * Helper to dispatch welcome email in the background without blocking authentication/navigation.
  */
-export async function getCurrentProfile() {
+function triggerWelcomeEmailInBackground(userId: string, email: string, fullName: string) {
+  void (async () => {
+    try {
+      const clerkUser = await clerk.users.getUser(userId);
+      if (!clerkUser.privateMetadata?.welcomeEmailSent) {
+        console.log(`[Welcome Flow] Background dispatching welcome email to ${email}`);
+        const html = getWelcomeEmailHtml(fullName);
+        await sendEmailAsync({
+          to: email,
+          subject: "Welcome to CareerOS!",
+          html,
+        });
+
+        await clerk.users.updateUserMetadata(userId, {
+          privateMetadata: {
+            welcomeEmailSent: true,
+          },
+        });
+      }
+    } catch (welcomeError) {
+      console.warn("[Welcome Flow] Background welcome email notice:", welcomeError);
+    }
+  })();
+}
+
+/**
+ * Request-cached profile fetch. Returns null if not logged in.
+ * If the profile does not exist in the database, it syncs/creates it fast.
+ */
+export const getCurrentProfile = cache(async () => {
   const user = await currentUser();
   if (!user) return null;
 
@@ -38,147 +67,92 @@ export async function getCurrentProfile() {
   const email = user.emailAddresses[0]?.emailAddress || "";
   const fullName = [user.firstName, user.lastName].filter(Boolean).join(" ") || "User";
 
-  const supabase = createSupabaseAdminClient();
+  try {
+    const supabase = createSupabaseAdminClient();
 
-  // Try to find the profile
-  let { data: profile } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", derivedUuid)
-    .single();
+    // 1. Fast lookup
+    const { data: profile, error: selectError } = await supabase
+      .from("profiles")
+      .select("*")
+      .eq("id", derivedUuid)
+      .single();
 
-  if (!profile) {
-    // Check/create the corresponding auth.users record in Supabase to fulfill foreign key constraint
+    if (profile) return profile;
+
+    // Handle unreachable Supabase
+    if (selectError && (selectError.message?.includes("fetch failed") || (selectError as unknown as { cause?: { code?: string } }).cause?.code === "ENOTFOUND")) {
+      console.warn("Supabase endpoint is unreachable. Using fallback profile.");
+      return {
+        id: derivedUuid,
+        email,
+        full_name: fullName,
+        plan: "free",
+        stripe_customer_id: null,
+        stripe_subscription_id: null,
+        lifetime_purchase_at: null,
+        current_period_end: null,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+    }
+
+    // 2. Fast-path profile creation for new signup
     try {
-      // 1. Find conflicting legacy registrations for this email
-      let conflictingId: string | null = null;
-
-      // Method A: Check profiles table first (direct database query, no pagination issues)
-      const { data: conflictingProfile } = await supabase
-        .from("profiles")
-        .select("id")
-        .eq("email", email)
-        .maybeSingle();
-
-      if (conflictingProfile && conflictingProfile.id !== derivedUuid) {
-        conflictingId = conflictingProfile.id;
-      }
-
-      // Method B: Fallback/Double check users list if no profile found but conflict might exist in auth.users
-      if (!conflictingId) {
-        const { data: usersData, error: listError } = await supabase.auth.admin.listUsers();
-        if (!listError && usersData?.users) {
-          const matchingUser = usersData.users.find(u => u.email?.toLowerCase() === email.toLowerCase());
-          if (matchingUser && matchingUser.id !== derivedUuid) {
-            conflictingId = matchingUser.id;
-          }
-        }
-      }
-
-      // If a conflict was identified, delete referencing database rows to avoid foreign key failures
-      if (conflictingId) {
-        console.log(`Resolving conflict: Deleting legacy user ${conflictingId} data for email ${email}`);
-        await Promise.all([
-          supabase.from("analyses").delete().eq("user_id", conflictingId),
-          supabase.from("resumes").delete().eq("user_id", conflictingId),
-          supabase.from("applications").delete().eq("user_id", conflictingId),
-          supabase.from("usage_events").delete().eq("user_id", conflictingId),
-          supabase.from("analytics_events").delete().eq("user_id", conflictingId),
-        ]);
-        await supabase.from("profiles").delete().eq("id", conflictingId);
-        const { error: deleteError } = await supabase.auth.admin.deleteUser(conflictingId);
-        if (deleteError) {
-          console.warn("Could not delete legacy auth user from Supabase:", deleteError);
-        }
-      }
-
-      // 2. Ensure auth user exists with correct deterministic UUID
-      const { data: existingUser, error: getError } = await supabase.auth.admin.getUserById(derivedUuid);
-      if (getError || !existingUser?.user) {
-        const { data: newUser, error: createError } = await supabase.auth.admin.createUser({
+      // Ensure auth.users record exists if required by schema constraint
+      const { data: existingUser } = await supabase.auth.admin.getUserById(derivedUuid);
+      if (!existingUser?.user) {
+        await supabase.auth.admin.createUser({
           id: derivedUuid,
           email,
           email_confirm: true,
           user_metadata: { full_name: fullName },
         });
-        if (createError) {
-          console.error("Supabase Admin createUser failed:", createError);
-        } else {
-          console.log("Supabase Admin createUser succeeded:", newUser?.user?.id);
-        }
       }
     } catch (e) {
-      console.warn("Could not create/get auth user inside Supabase:", e);
+      console.warn("Auth user creation note:", e);
     }
 
-    // Try to get profile again (in case creation of auth user triggered profile creation automatically)
+    // Insert profile row
+    const { data: newProfile } = await supabase
+      .from("profiles")
+      .insert({
+        id: derivedUuid,
+        email,
+        full_name: fullName,
+        plan: "free",
+      })
+      .select()
+      .single();
+
+    // Trigger welcome email asynchronously without awaiting
+    triggerWelcomeEmailInBackground(user.id, email, fullName);
+
+    if (newProfile) return newProfile;
+
+    // Fallback double check on profile retry
     const { data: profileRetry } = await supabase
       .from("profiles")
       .select("*")
       .eq("id", derivedUuid)
       .single();
 
-    if (profileRetry) {
-      profile = profileRetry;
-    } else {
-      // Manually insert the profile if not created automatically
-      const { data: newProfile, error: insertError } = await supabase
-        .from("profiles")
-        .insert({
-          id: derivedUuid,
-          email,
-          full_name: fullName,
-          plan: "free",
-        })
-        .select()
-        .single();
-
-      if (newProfile) {
-        profile = newProfile;
-      } else if (insertError?.code === "23505") {
-        // The profile was created by the Supabase database trigger during/immediately after auth user creation
-        const { data: finalProfile } = await supabase
-          .from("profiles")
-          .select("*")
-          .eq("id", derivedUuid)
-          .single();
-        profile = finalProfile;
-      } else {
-        console.error("Failed to insert profile record manually:", insertError);
-      }
-    }
-
-    // 3. Trigger Welcome Email exactly once using Clerk privateMetadata
-    try {
-      const clerkUser = await clerk.users.getUser(user.id);
-      const welcomeSent = clerkUser.privateMetadata?.welcomeEmailSent;
-
-      if (!welcomeSent) {
-        console.log(`[Welcome Flow] Dispatching welcome email to ${email}`);
-        const html = getWelcomeEmailHtml(fullName);
-        sendEmailAsync({
-          to: email,
-          subject: "Welcome to CareerOS!",
-          html,
-        });
-
-        // Set flag in Clerk user privateMetadata to ensure exactly-once delivery
-        await clerk.users.updateUserMetadata(user.id, {
-          privateMetadata: {
-            welcomeEmailSent: true,
-          },
-        });
-      }
-    } catch (welcomeError) {
-      console.error("[Welcome Flow] Failed to trigger or sync welcome email:", welcomeError);
-    }
+    if (profileRetry) return profileRetry;
+  } catch (dbError) {
+    console.warn("Supabase database error in getCurrentProfile:", dbError);
   }
 
-  return profile;
-}
+  // Fallback profile object if Supabase is offline/unreachable
+  return {
+    id: derivedUuid,
+    email,
+    full_name: fullName,
+    plan: "free",
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  };
+});
 
 export async function signOut() {
-  // Client-side sign out is handled by Clerk's useClerk or useSignOut.
-  // This server action exists for backwards compatibility.
   revalidatePath("/", "layout");
 }
+

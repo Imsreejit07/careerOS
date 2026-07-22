@@ -54,11 +54,14 @@ export default function ResumePage() {
 
   // Load resumes and usage
   const loadResumes = useCallback(async () => {
-    const data = await listResumes();
+    const [data, usageData] = await Promise.all([
+      listResumes(),
+      getToolUsage("resume_analysis"),
+    ]);
     setResumes(data);
+    setUsage(usageData);
     setLoaded(true);
-    await loadUsage();
-  }, [loadUsage]);
+  }, []);
 
   useEffect(() => {
     loadResumes();
