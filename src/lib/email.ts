@@ -5,7 +5,14 @@ const resendApiKey = process.env.RESEND_API_KEY;
 if (!resendApiKey) {
   console.warn("[Email Service] RESEND_API_KEY is not configured. Email delivery will be disabled.");
 }
-const resend = new Resend(resendApiKey || "");
+let resendClient: Resend | null = null;
+function getResend(): Resend | null {
+  if (!resendApiKey) return null;
+  if (!resendClient) {
+    resendClient = new Resend(resendApiKey);
+  }
+  return resendClient;
+}
 
 interface SendEmailParams {
   to: string | string[];
@@ -19,6 +26,12 @@ interface SendEmailParams {
  * Falls back gracefully to standard promise-based dispatch if called outside of a request context.
  */
 export function sendEmailAsync(params: SendEmailParams): void {
+  const resend = getResend();
+  if (!resend) {
+    console.warn(`[Email Service] Skipping email to ${params.to} (RESEND_API_KEY not set).`);
+    return;
+  }
+
   const fromEmail = params.from || "CareerOS <onboarding@resend.dev>";
 
   try {

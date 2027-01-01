@@ -340,6 +340,22 @@ function LoginForm() {
 }
 
 export default function LoginPage() {
+  if (!process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY) {
+    return (
+      <Card className="premium-glass luxury-border border-none bg-white/[0.01] rounded-2xl p-8 text-center space-y-3">
+        <CardTitle className="text-base font-bold text-white font-display">
+          Authentication Not Configured
+        </CardTitle>
+        <CardDescription className="text-xs text-neutral-400">
+          Set NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY and CLERK_SECRET_KEY in your environment to enable sign-in.
+        </CardDescription>
+        <Button asChild size="sm" variant="outline" className="border-white/10 text-xs">
+          <Link href="/">Back to home</Link>
+        </Button>
+      </Card>
+    );
+  }
+
   return (
     <Suspense fallback={
       <Card className="premium-glass bg-white/[0.01] border-none rounded-2xl p-12 flex justify-center">

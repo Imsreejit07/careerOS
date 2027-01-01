@@ -8,12 +8,18 @@ import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { getWelcomeEmailHtml } from "@/components/email/templates";
 import { sendEmailAsync } from "@/lib/email";
 
-const clerk = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY });
+function getClerkClient() {
+  if (!process.env.CLERK_SECRET_KEY) return null;
+  return createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY });
+}
 
 /**
  * Get the current authenticated user (server-side). Returns null if not logged in.
  */
 export async function getCurrentUser() {
+  if (!process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY || !process.env.CLERK_SECRET_KEY) {
+    return null;
+  }
   try {
     const user = await currentUser();
     if (!user) return null;
@@ -33,6 +39,8 @@ export async function getCurrentUser() {
 function triggerWelcomeEmailInBackground(userId: string, email: string, fullName: string) {
   void (async () => {
     try {
+      const clerk = getClerkClient();
+      if (!clerk) return;
       const clerkUser = await clerk.users.getUser(userId);
       if (!clerkUser.privateMetadata?.welcomeEmailSent) {
         console.log(`[Welcome Flow] Background dispatching welcome email to ${email}`);
@@ -60,6 +68,9 @@ function triggerWelcomeEmailInBackground(userId: string, email: string, fullName
  * If the profile does not exist in the database, it syncs/creates it fast.
  */
 export const getCurrentProfile = cache(async () => {
+  if (!process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY || !process.env.CLERK_SECRET_KEY) {
+    return null;
+  }
   const user = await currentUser();
   if (!user) return null;
 

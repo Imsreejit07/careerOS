@@ -52,15 +52,28 @@ interface SidebarProps {
   fullName?: string | null;
 }
 
-export function Sidebar({ plan, email, fullName }: SidebarProps) {
-  const pathname = usePathname();
-  const [collapsed, setCollapsed] = useState(false);
+function ClerkSignOutButton() {
   const { signOut } = useClerk();
-
   const handleSignOut = async () => {
     await signOut();
     window.location.href = "/login";
   };
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="h-7 w-7 text-neutral-400 hover:text-white hover:bg-white/5 transition"
+      onClick={handleSignOut}
+      title="Sign out"
+    >
+      <LogOut className="h-3.5 w-3.5" />
+    </Button>
+  );
+}
+
+export function Sidebar({ plan, email, fullName }: SidebarProps) {
+  const pathname = usePathname();
+  const [collapsed, setCollapsed] = useState(false);
 
   return (
     <motion.aside
@@ -195,16 +208,8 @@ export function Sidebar({ plan, email, fullName }: SidebarProps) {
               </div>
             )}
           </div>
-          {!collapsed && (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7 text-neutral-400 hover:text-white hover:bg-white/5 transition"
-              onClick={handleSignOut}
-              title="Sign out"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-            </Button>
+          {!collapsed && process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY && (
+            <ClerkSignOutButton />
           )}
         </div>
       </div>

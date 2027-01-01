@@ -21,7 +21,11 @@ const isPublicAuthRoute = createRouteMatcher([
   "/sso-callback(.*)",
 ]);
 
-export default clerkMiddleware(async (auth, req) => {
+const hasClerkConfig =
+  Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY) &&
+  Boolean(process.env.CLERK_SECRET_KEY);
+
+const clerkHandler = clerkMiddleware(async (auth, req) => {
   // ────────────────────────────────────────────────────────────
   // CRITICAL: If this is a Clerk handshake (e.g. OAuth returning),
   // let Clerk handle it completely — do NOT interfere.
@@ -42,6 +46,16 @@ export default clerkMiddleware(async (auth, req) => {
     return NextResponse.redirect(new URL("/login", req.url));
   }
 });
+
+export default function middleware(
+  req: Parameters<typeof clerkHandler>[0],
+  event: Parameters<typeof clerkHandler>[1]
+) {
+  if (!hasClerkConfig) {
+    return NextResponse.next();
+  }
+  return clerkHandler(req, event);
+}
 
 export const config = {
   matcher: [

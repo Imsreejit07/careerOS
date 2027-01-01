@@ -1,4 +1,4 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { GoogleGenAI, type ContentListUnion, type GenerateContentResponse } from "@google/genai";
 import { z } from "zod";
 import type { ZodTypeAny } from "zod";
 import type { AnalysisType } from "@/types";
@@ -20,9 +20,9 @@ import {
 } from "./schemas";
 
 // ============================================================================
-// Gemini client wrapper.
+// Gemini client wrapper (@google/genai).
 // Responsibilities:
-//   - Single shared client instance.
+//   - Single shared client instance with optional key rotation.
 //   - Structured JSON generation with schema validation.
 //   - One automatic retry on validation/parse failure.
 //   - Graceful, typed errors.
@@ -61,7 +61,7 @@ function getKeys(): string[] {
 
 let activeKeyIndex = 0;
 
-function getClient(rotate = false): GoogleGenerativeAI {
+function getClient(rotate = false): GoogleGenAI {
   const keys = getKeys();
   if (keys.length === 0) {
     throw new AIError("GEMINI_API_KEY is not set.", "no_api_key");
@@ -71,7 +71,7 @@ function getClient(rotate = false): GoogleGenerativeAI {
     console.log(`Rotating to Gemini API Key index ${activeKeyIndex}...`);
   }
   const key = keys[activeKeyIndex];
-  return new GoogleGenerativeAI(key);
+  return new GoogleGenAI({ apiKey: key });
 }
 
 class RequestQueue {
@@ -121,27 +121,42 @@ class RequestQueue {
 
 const aiRequestQueue = new RequestQueue();
 
-const MODEL = "gemini-3.1-flash-lite"; // free-tier capable, fast, structured-output friendly
+const MODEL = "gemini-2.5-flash";
 
-type ModelType = ReturnType<GoogleGenerativeAI["getGenerativeModel"]>;
-type PromptType = Parameters<ModelType["generateContent"]>[0];
-type GenerateContentResult = Awaited<ReturnType<ModelType["generateContent"]>>;
+interface GenerateOptions {
+  contents: ContentListUnion;
+  systemInstruction?: string;
+  responseMimeType?: string;
+  temperature?: number;
+  topP?: number;
+  maxOutputTokens?: number;
+}
 
 /**
  * Retries a Gemini API call with exponential backoff and random jitter if it hits a 429 rate limit
  * or transient network errors. Uses a global request queue to space requests by at least 4.5 seconds.
  */
 async function generateContentWithRetry(
-  model: ModelType,
-  prompt: PromptType,
+  client: GoogleGenAI,
+  options: GenerateOptions,
   retries = 3,
   initialDelayMs = 1500
-): Promise<GenerateContentResult> {
+): Promise<GenerateContentResponse> {
   return aiRequestQueue.add(async () => {
     let delay = initialDelayMs;
     for (let i = 0; i < retries; i++) {
       try {
-        const result = await model.generateContent(prompt);
+        const result = await client.models.generateContent({
+          model: MODEL,
+          contents: options.contents,
+          config: {
+            systemInstruction: options.systemInstruction,
+            temperature: options.temperature,
+            topP: options.topP,
+            maxOutputTokens: options.maxOutputTokens,
+            responseMimeType: options.responseMimeType,
+          },
+        });
         return result;
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -149,14 +164,13 @@ async function generateContentWithRetry(
         const isTransient = /fetch|network|ECONN|500|503/i.test(msg);
 
         if ((isRateLimit || isTransient) && i < retries - 1) {
-          // Add random jitter to prevent synchronized retry storms
           const jitter = Math.random() * 1000;
           const sleepTime = delay + jitter;
           console.warn(
             `Gemini API call failed: ${msg}. Retrying in ${Math.round(sleepTime)}ms... (Attempt ${i + 1}/${retries})`
           );
           await new Promise((resolve) => setTimeout(resolve, sleepTime));
-          delay *= 2; // exponential backoff
+          delay *= 2;
           continue;
         }
         throw err;
@@ -210,18 +224,15 @@ export async function runStructured<T>({
       const client = getClient(attempt > 0);
 
       const call = async (instructionUser: string) => {
-        const model = client.getGenerativeModel({
-          model: MODEL,
+        const result = await generateContentWithRetry(client, {
+          contents: instructionUser,
           systemInstruction: system,
-          generationConfig: {
-            temperature: 0.4,
-            topP: 0.9,
-            maxOutputTokens: 4096,
-            responseMimeType: "application/json",
-          },
+          temperature: 0.4,
+          topP: 0.9,
+          maxOutputTokens: 4096,
+          responseMimeType: "application/json",
         });
-        const result = await generateContentWithRetry(model, instructionUser);
-        const text = result.response.text();
+        const text = result.text ?? "";
         if (!text || text.trim().length === 0) {
           throw new AIError("The model returned an empty response.", "empty");
         }
@@ -235,7 +246,6 @@ export async function runStructured<T>({
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         if (/rate|quota|429/i.test(msg)) {
-          // If we have more keys to try, rotate and retry immediately!
           if (attempt < keys.length - 1) {
             console.warn(`Gemini API Key index ${activeKeyIndex} hit rate limit. Rotating client...`);
             continue;
@@ -253,7 +263,6 @@ export async function runStructured<T>({
         const json = JSON.parse(extractJson(raw));
         return schema.parse(json) as T;
       } catch (err) {
-        // Retry once with a corrective instruction
         const reason =
           err instanceof z.ZodError
             ? `Schema validation failed: ${err.errors
@@ -302,40 +311,46 @@ export async function runStructured<T>({
  */
 export async function extractPdfTextWithGemini(buffer: Buffer): Promise<string> {
   const client = getClient();
-  const model = client.getGenerativeModel({ model: MODEL });
-  const result = await generateContentWithRetry(model, [
-    {
-      inlineData: {
-        data: buffer.toString("base64"),
-        mimeType: "application/pdf",
+  const result = await generateContentWithRetry(client, {
+    contents: [
+      {
+        inlineData: {
+          data: buffer.toString("base64"),
+          mimeType: "application/pdf",
+        },
       },
-    },
-    "Perform optical character recognition (OCR) and extract all text from this resume PDF. Maintain the structural layout and return only the extracted text.",
-  ]);
-  const text = result.response.text();
+      {
+        text: "Perform optical character recognition (OCR) and extract all text from this resume PDF. Maintain the structural layout and return only the extracted text.",
+      },
+    ],
+  });
+  const text = result.text ?? "";
   if (!text || text.trim().length < 30) {
     throw new Error("We couldn't extract any readable text from the scanned PDF.");
   }
   return text;
 }
- 
+
 /**
  * Transcribe audio verbal recording using Gemini Multimodal capabilities.
  */
 export async function transcribeAudioWithGemini(buffer: Buffer, mimeType: string): Promise<string> {
   const client = getClient();
-  const model = client.getGenerativeModel({ model: MODEL });
   const cleanMime = mimeType.split(";")[0].trim();
-  const result = await generateContentWithRetry(model, [
-    {
-      inlineData: {
-        data: buffer.toString("base64"),
-        mimeType: cleanMime,
+  const result = await generateContentWithRetry(client, {
+    contents: [
+      {
+        inlineData: {
+          data: buffer.toString("base64"),
+          mimeType: cleanMime,
+        },
       },
-    },
-    "Transcribe the spoken audio in this verbal interview response. Return ONLY the literal transcript without any additional introduction, commentary, or formatting.",
-  ]);
-  const text = result.response.text();
+      {
+        text: "Transcribe the spoken audio in this verbal interview response. Return ONLY the literal transcript without any additional introduction, commentary, or formatting.",
+      },
+    ],
+  });
+  const text = result.text ?? "";
   if (!text || text.trim().length === 0) {
     throw new Error("We couldn't extract any readable text from the audio recording.");
   }
@@ -354,9 +369,9 @@ export async function runSpeechAnalysis(question: string, transcript: string): P
 
 function sanitizeCode(code: string): string {
   return code
-    .replace(/\u00a0/g, " ")  // Replace non-breaking spaces
-    .replace(/\u200b/g, "")   // Remove zero-width spaces
-    .replace(/\r\n/g, "\n");  // Normalize line endings
+    .replace(/\u00a0/g, " ")
+    .replace(/\u200b/g, "")
+    .replace(/\r\n/g, "\n");
 }
 
 export async function runCodingOcrSolve(imageBase64: string): Promise<CodingOcrSolverParsed> {
@@ -369,27 +384,25 @@ export async function runCodingOcrSolve(imageBase64: string): Promise<CodingOcrS
       const client = getClient(attempt > 0);
 
       const call = async (instructionUser: string) => {
-        const model = client.getGenerativeModel({
-          model: MODEL,
-          systemInstruction: system,
-          generationConfig: {
-            temperature: 0.4,
-            topP: 0.9,
-            maxOutputTokens: 4096,
-            responseMimeType: "application/json",
-          },
-        });
-
-        const result = await generateContentWithRetry(model, [
-          {
-            inlineData: {
-              data: imageBase64,
-              mimeType: "image/png",
+        const result = await generateContentWithRetry(client, {
+          contents: [
+            {
+              inlineData: {
+                data: imageBase64,
+                mimeType: "image/png",
+              },
             },
-          },
-          instructionUser,
-        ]);
-        const text = result.response.text();
+            {
+              text: instructionUser,
+            },
+          ],
+          systemInstruction: system,
+          temperature: 0.4,
+          topP: 0.9,
+          maxOutputTokens: 4096,
+          responseMimeType: "application/json",
+        });
+        const text = result.text ?? "";
         if (!text || text.trim().length === 0) {
           throw new AIError("The model returned an empty response.", "empty");
         }
@@ -425,7 +438,6 @@ export async function runCodingOcrSolve(imageBase64: string): Promise<CodingOcrS
         }));
         return parsed;
       } catch (err) {
-        // Retry once with a corrective instruction
         const reason =
           err instanceof z.ZodError
             ? `Schema validation failed: ${err.errors
@@ -493,4 +505,3 @@ export async function runCVQuestResumeQuestions(resumeText: string): Promise<CVQ
     schema: CVQuestResumeQuestionsSchema,
   });
 }
-

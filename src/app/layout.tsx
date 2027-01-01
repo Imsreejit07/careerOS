@@ -55,18 +55,22 @@ export default function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return (
-    <ClerkProvider>
-      <html lang="en" suppressHydrationWarning>
-        <body className={`${inter.variable} ${plusJakartaSans.variable} ${instrumentSerif.variable} font-sans`}>
-          <ThemeProvider>
-            <PostHogProvider>
-              {children}
-              <Toaster />
-            </PostHogProvider>
-          </ThemeProvider>
-        </body>
-      </html>
-    </ClerkProvider>
+  const content = (
+    <html lang="en" suppressHydrationWarning>
+      <body className={`${inter.variable} ${plusJakartaSans.variable} ${instrumentSerif.variable} font-sans`}>
+        <ThemeProvider>
+          <PostHogProvider>
+            {children}
+            <Toaster />
+          </PostHogProvider>
+        </ThemeProvider>
+      </body>
+    </html>
   );
+
+  if (!process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY) {
+    return content;
+  }
+
+  return <ClerkProvider>{content}</ClerkProvider>;
 }

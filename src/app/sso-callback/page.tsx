@@ -5,6 +5,13 @@ import { AuthenticateWithRedirectCallback } from "@clerk/nextjs";
 import { Loader2 } from "lucide-react";
 
 function SSOCallbackInner() {
+  if (!process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY) {
+    return (
+      <p className="text-sm text-neutral-400">
+        Authentication is not configured.
+      </p>
+    );
+  }
   return (
     <AuthenticateWithRedirectCallback
       signUpForceRedirectUrl="/dashboard"
