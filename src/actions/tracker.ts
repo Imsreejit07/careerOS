@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { track, AnalyticsEvents } from "@/lib/analytics";
 import { z } from "zod";
@@ -53,13 +52,12 @@ export async function createApplication(formData: FormData): Promise<
 
   if (error || !data) return { success: false, error: "Failed to create application." };
 
-  await track({
+  track({
     event: AnalyticsEvents.APPLICATION_ADDED,
     userId: derivedUuid,
     properties: { company: parsed.data.company },
   });
 
-  revalidatePath("/tracker");
   return { success: true, id: data.id };
 }
 
@@ -80,13 +78,12 @@ export async function updateApplicationStatus(
 
   if (error) return false;
 
-  await track({
+  track({
     event: AnalyticsEvents.APPLICATION_STATUS_CHANGED,
     userId: derivedUuid,
     properties: { id, status },
   });
 
-  revalidatePath("/tracker");
   return true;
 }
 
@@ -106,8 +103,6 @@ export async function updateApplicationNotes(
     .eq("user_id", derivedUuid);
 
   if (error) return false;
-
-  revalidatePath("/tracker");
   return true;
 }
 
@@ -124,7 +119,6 @@ export async function deleteApplication(id: string): Promise<boolean> {
     .eq("user_id", derivedUuid);
 
   if (error) return false;
-  revalidatePath("/tracker");
   return true;
 }
 
@@ -136,9 +130,10 @@ export async function listApplications(): Promise<Application[]> {
 
   const { data } = await supabase
     .from("applications")
-    .select("*")
+    .select("id, user_id, company, role, status, url, notes, applied_at, created_at, updated_at")
     .eq("user_id", derivedUuid)
-    .order("updated_at", { ascending: false });
+    .order("updated_at", { ascending: false })
+    .limit(200);
 
   return (data as Application[]) || [];
 }

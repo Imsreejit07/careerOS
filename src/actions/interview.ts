@@ -7,10 +7,10 @@ import {
   runSystemDesignSimulation,
   runCVQuestResumeQuestions,
   transcribeAudioWithGemini,
+  AIError,
 } from "@/lib/ai/gemini";
 import { canUseTool, recordUsage } from "@/lib/usage";
 import { track, AnalyticsEvents } from "@/lib/analytics";
-import { AIError } from "@/lib/ai/gemini";
 import type { Json } from "@/types/database";
 import type {
   SpeechAnalysisParsed,
@@ -33,7 +33,7 @@ export async function evaluateSpeechAction(
   const derivedUuid = getUuidFromClerkId(userId);
   const supabase = createSupabaseAdminClient();
 
-  const usage = await canUseTool("interview_prep");
+  const usage = await canUseTool("interview_prep", derivedUuid);
   if (!usage.allowed) {
     return { success: false, error: usage.reason || "Usage limit reached." };
   }
@@ -41,15 +41,17 @@ export async function evaluateSpeechAction(
   try {
     const result = await runSpeechAnalysis(question, transcript);
 
-    await supabase.from("analyses").insert({
-      user_id: derivedUuid,
-      type: "interview_prep",
-      result: result as unknown as Json,
-      job_description: `Voice Mock Practice: ${question}`,
-    });
+    await Promise.all([
+      supabase.from("analyses").insert({
+        user_id: derivedUuid,
+        type: "interview_prep",
+        result: result as unknown as Json,
+        job_description: `Voice Mock Practice: ${question}`,
+      }),
+      recordUsage("interview_prep", derivedUuid),
+    ]);
 
-    await recordUsage("interview_prep");
-    await track({
+    track({
       event: AnalyticsEvents.ANALYSIS_RUN,
       userId: derivedUuid,
       properties: { tool: "interview_prep", mode: "speech_eval" },
@@ -73,25 +75,26 @@ export async function solveCodingImageAction(
   const derivedUuid = getUuidFromClerkId(userId);
   const supabase = createSupabaseAdminClient();
 
-  const usage = await canUseTool("interview_prep");
+  const usage = await canUseTool("interview_prep", derivedUuid);
   if (!usage.allowed) {
     return { success: false, error: usage.reason || "Usage limit reached." };
   }
 
   try {
-    // Strip headers from base64 if present
     const cleanBase64 = imageBase64.replace(/^data:image\/\w+;base64,/, "");
     const result = await runCodingOcrSolve(cleanBase64);
 
-    await supabase.from("analyses").insert({
-      user_id: derivedUuid,
-      type: "interview_prep",
-      result: result as unknown as Json,
-      job_description: `Coding OCR Solver: ${result.title}`,
-    });
+    await Promise.all([
+      supabase.from("analyses").insert({
+        user_id: derivedUuid,
+        type: "interview_prep",
+        result: result as unknown as Json,
+        job_description: `Coding OCR Solver: ${result.title}`,
+      }),
+      recordUsage("interview_prep", derivedUuid),
+    ]);
 
-    await recordUsage("interview_prep");
-    await track({
+    track({
       event: AnalyticsEvents.ANALYSIS_RUN,
       userId: derivedUuid,
       properties: { tool: "interview_prep", mode: "coding_ocr" },
@@ -116,7 +119,7 @@ export async function simulateSystemDesignAction(
   const derivedUuid = getUuidFromClerkId(userId);
   const supabase = createSupabaseAdminClient();
 
-  const usage = await canUseTool("interview_prep");
+  const usage = await canUseTool("interview_prep", derivedUuid);
   if (!usage.allowed) {
     return { success: false, error: usage.reason || "Usage limit reached." };
   }
@@ -124,15 +127,17 @@ export async function simulateSystemDesignAction(
   try {
     const result = await runSystemDesignSimulation(topologyJson, loadQps);
 
-    await supabase.from("analyses").insert({
-      user_id: derivedUuid,
-      type: "interview_prep",
-      result: result as unknown as Json,
-      job_description: `System Design Simulator: ${loadQps} QPS`,
-    });
+    await Promise.all([
+      supabase.from("analyses").insert({
+        user_id: derivedUuid,
+        type: "interview_prep",
+        result: result as unknown as Json,
+        job_description: `System Design Simulator: ${loadQps} QPS`,
+      }),
+      recordUsage("interview_prep", derivedUuid),
+    ]);
 
-    await recordUsage("interview_prep");
-    await track({
+    track({
       event: AnalyticsEvents.ANALYSIS_RUN,
       userId: derivedUuid,
       properties: { tool: "interview_prep", mode: "system_design" },
@@ -156,18 +161,20 @@ export async function generateResumeQuestionsAction(
   const derivedUuid = getUuidFromClerkId(userId);
   const supabase = createSupabaseAdminClient();
 
-  const usage = await canUseTool("interview_prep");
+  // Check quota and fetch resume text in parallel (1 round-trip instead of 2)
+  const [usage, { data: resume, error: fetchError }] = await Promise.all([
+    canUseTool("interview_prep", derivedUuid),
+    supabase
+      .from("resumes")
+      .select("raw_text")
+      .eq("id", resumeId)
+      .eq("user_id", derivedUuid)
+      .maybeSingle(),
+  ]);
+
   if (!usage.allowed) {
     return { success: false, error: usage.reason || "Usage limit reached." };
   }
-
-  // Get resume text
-  const { data: resume, error: fetchError } = await supabase
-    .from("resumes")
-    .select("raw_text")
-    .eq("id", resumeId)
-    .eq("user_id", derivedUuid)
-    .single();
 
   if (fetchError || !resume?.raw_text) {
     return { success: false, error: "Resume not found." };
@@ -176,16 +183,18 @@ export async function generateResumeQuestionsAction(
   try {
     const result = await runCVQuestResumeQuestions(resume.raw_text);
 
-    await supabase.from("analyses").insert({
-      user_id: derivedUuid,
-      resume_id: resumeId,
-      type: "interview_prep",
-      result: result as unknown as Json,
-      job_description: `Resume Technical Question Generator (CVQuest)`,
-    });
+    await Promise.all([
+      supabase.from("analyses").insert({
+        user_id: derivedUuid,
+        resume_id: resumeId,
+        type: "interview_prep",
+        result: result as unknown as Json,
+        job_description: "Resume Technical Question Generator (CVQuest)",
+      }),
+      recordUsage("interview_prep", derivedUuid),
+    ]);
 
-    await recordUsage("interview_prep");
-    await track({
+    track({
       event: AnalyticsEvents.ANALYSIS_RUN,
       userId: derivedUuid,
       properties: { tool: "interview_prep", mode: "cv_quest" },

@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
-import { getStripe, parseWebhookEvent } from "@/lib/stripe";
+import { parseWebhookEvent } from "@/lib/stripe";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { track, AnalyticsEvents } from "@/lib/analytics";
+import { invalidatePlanCache } from "@/lib/usage";
+import { invalidateProfileCacheByUuid } from "@/actions/auth";
 
 // ============================================================================
 // Stripe webhook. Handles the lifecycle of Pro subscriptions + Lifetime
@@ -48,7 +50,9 @@ export async function POST(request: Request) {
               stripe_customer_id: session.customer as string,
             })
             .eq("id", userId);
-          await track({
+          invalidatePlanCache(userId);
+          await invalidateProfileCacheByUuid(userId);
+          track({
             event: AnalyticsEvents.UPGRADE_COMPLETED,
             userId,
             properties: { plan: "lifetime", amount: session.amount_total },
@@ -62,6 +66,8 @@ export async function POST(request: Request) {
               stripe_customer_id: session.customer as string,
             })
             .eq("id", userId);
+          invalidatePlanCache(userId);
+          await invalidateProfileCacheByUuid(userId);
         }
         break;
       }
@@ -99,8 +105,11 @@ export async function POST(request: Request) {
           })
           .eq("id", resolvedUserId);
 
+        invalidatePlanCache(resolvedUserId);
+        await invalidateProfileCacheByUuid(resolvedUserId);
+
         if (active) {
-          await track({
+          track({
             event: AnalyticsEvents.UPGRADE_COMPLETED,
             userId: resolvedUserId,
             properties: { plan: "pro" },
@@ -129,7 +138,10 @@ export async function POST(request: Request) {
           })
           .eq("id", profile.id);
 
-        await track({
+        invalidatePlanCache(profile.id);
+        await invalidateProfileCacheByUuid(profile.id);
+
+        track({
           event: AnalyticsEvents.SUBSCRIPTION_CANCELED,
           userId: profile.id,
           properties: { plan: "pro" },

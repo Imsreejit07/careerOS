@@ -16,7 +16,10 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
     redirect("/login");
   }
 
-  const data = await getDashboardData(profile.id);
+  const data = await getDashboardData(profile.id, {
+    created_at: profile.created_at,
+    email: profile.email,
+  });
   const plan = (profile?.plan as Plan) || params.plan || "free";
 
   return (

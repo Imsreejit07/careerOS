@@ -158,18 +158,28 @@ export default function TrackerPage() {
   }
 
   async function handleStatusChange(id: string, status: ApplicationStatus) {
+    const previous = applications;
+    setApplications((prev) =>
+      prev.map((a) => (a.id === id ? { ...a, status, updated_at: new Date().toISOString() } : a))
+    );
     const success = await updateApplicationStatus(id, status);
     if (success) {
       toast.success("Status updated!");
-      load();
+    } else {
+      setApplications(previous);
+      toast.error("Failed to update status.");
     }
   }
 
   async function handleDelete(id: string) {
+    const previous = applications;
+    setApplications((prev) => prev.filter((a) => a.id !== id));
     const success = await deleteApplication(id);
     if (success) {
       toast.success("Application removed.");
-      load();
+    } else {
+      setApplications(previous);
+      toast.error("Failed to remove application.");
     }
   }
 

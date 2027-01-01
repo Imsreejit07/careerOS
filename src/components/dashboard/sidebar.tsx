@@ -1,9 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, memo } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { motion } from "framer-motion";
 import {
   LayoutDashboard,
   FileText,
@@ -12,7 +11,6 @@ import {
   GraduationCap,
   Linkedin,
   ListTodo,
-  Settings,
   Sparkles,
   LogOut,
   ChevronLeft,
@@ -20,8 +18,7 @@ import {
   Compass,
   ArrowRight,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
-import { initials } from "@/lib/utils";
+import { cn, initials } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -50,19 +47,28 @@ interface SidebarProps {
   plan: "free" | "pro" | "lifetime";
   email: string;
   fullName?: string | null;
+  onNavigate?: () => void;
 }
 
 function ClerkSignOutButton() {
   const { signOut } = useClerk();
+  const [signingOut, setSigningOut] = useState(false);
+
   const handleSignOut = async () => {
-    await signOut();
-    window.location.href = "/login";
+    setSigningOut(true);
+    try {
+      await signOut({ redirectUrl: "/login" });
+    } catch {
+      window.location.href = "/login";
+    }
   };
+
   return (
     <Button
       variant="ghost"
       size="icon"
-      className="h-7 w-7 text-neutral-400 hover:text-white hover:bg-white/5 transition"
+      disabled={signingOut}
+      className="h-7 w-7 text-neutral-400 hover:text-white hover:bg-white/5 transition-colors"
       onClick={handleSignOut}
       title="Sign out"
     >
@@ -71,37 +77,46 @@ function ClerkSignOutButton() {
   );
 }
 
-export function Sidebar({ plan, email, fullName }: SidebarProps) {
+export const Sidebar = memo(function Sidebar({
+  plan,
+  email,
+  fullName,
+  onNavigate,
+}: SidebarProps) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
 
   return (
-    <motion.aside
-      animate={{ width: collapsed ? 76 : 240 }}
-      transition={{ duration: 0.3, ease: "easeInOut" }}
-      className="relative flex h-full flex-col border-r border-white/[0.06] bg-[#070b0a]/90 backdrop-blur-md premium-glass luxury-border text-neutral-200 select-none overflow-hidden group/sidebar"
+    <aside
+      className={cn(
+        "relative flex h-full flex-col border-r border-white/[0.06] bg-[#0a100e] text-neutral-200 select-none overflow-hidden group/sidebar transition-[width] duration-150 ease-out",
+        collapsed ? "w-[76px]" : "w-[240px]"
+      )}
     >
-      {/* Collapse/Expand Toggle Button (Arc style absolute floating) */}
-      <button
-        onClick={() => setCollapsed(!collapsed)}
-        className={cn(
-          "absolute z-50 flex h-5 w-5 items-center justify-center rounded border border-white/10 bg-white/5 text-neutral-400 hover:text-white hover:bg-white/10 transition-all duration-200",
-          collapsed
-            ? "left-1/2 top-[22px] -translate-x-1/2 opacity-0 group-hover/sidebar:opacity-100"
-            : "right-2.5 top-[22px] opacity-40 hover:opacity-100 group-hover/sidebar:opacity-100"
-        )}
-      >
-        {collapsed ? (
-          <ChevronRight className="h-3 w-3" />
-        ) : (
-          <ChevronLeft className="h-3 w-3" />
-        )}
-      </button>
+      {/* Collapse/Expand Toggle Button */}
+      {!onNavigate && (
+        <button
+          onClick={() => setCollapsed((c) => !c)}
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          className={cn(
+            "absolute z-50 flex h-5 w-5 items-center justify-center rounded border border-white/10 bg-white/5 text-neutral-400 hover:text-white hover:bg-white/10 transition-colors",
+            collapsed
+              ? "left-1/2 top-[22px] -translate-x-1/2 opacity-0 group-hover/sidebar:opacity-100"
+              : "right-2.5 top-[22px] opacity-60 hover:opacity-100"
+          )}
+        >
+          {collapsed ? (
+            <ChevronRight className="h-3 w-3" />
+          ) : (
+            <ChevronLeft className="h-3 w-3" />
+          )}
+        </button>
+      )}
 
       {/* Logo Header */}
-      <div className="flex h-16 items-center px-4 overflow-hidden relative">
+      <div className="flex h-16 items-center px-4 overflow-hidden relative shrink-0">
         {collapsed ? (
-          <div className="flex justify-center w-full transition-all duration-200 opacity-100 group-hover/sidebar:opacity-0 group-hover/sidebar:scale-90">
+          <div className="flex justify-center w-full">
             <Logo iconOnly iconClassName="h-7 w-7" />
           </div>
         ) : (
@@ -121,30 +136,29 @@ export function Sidebar({ plan, email, fullName }: SidebarProps) {
               key={item.href}
               href={item.href}
               prefetch={true}
+              onClick={onNavigate}
               className={cn(
-                "group flex items-center rounded-xl p-2.5 text-xs font-semibold tracking-wide transition-all relative overflow-hidden",
+                "group flex items-center rounded-xl p-2.5 text-xs font-semibold tracking-wide transition-colors duration-100 relative overflow-hidden",
                 isActive
                   ? "bg-[#5ed29c]/10 text-white font-bold"
-                  : "text-neutral-400 hover:bg-white/[0.02] hover:text-white"
+                  : "text-neutral-400 hover:bg-white/[0.04] hover:text-white"
               )}
             >
               {isActive && (
-                <motion.div
-                  layoutId="activeNavIndicator"
-                  className="absolute left-0 top-1/4 bottom-1/4 w-[3px] bg-[#5ed29c] rounded-r"
-                  transition={{ type: "spring", stiffness: 350, damping: 35 }}
-                />
+                <span className="absolute left-0 top-1/4 bottom-1/4 w-[3px] bg-[#5ed29c] rounded-r" />
               )}
 
-              <item.icon className={cn(
-                "h-4.5 w-4.5 shrink-0 transition-transform duration-300",
-                isActive ? "text-[#5ed29c]" : "text-neutral-400 group-hover:text-white",
-                !collapsed && "mr-3"
-              )} />
+              <item.icon
+                className={cn(
+                  "h-4.5 w-4.5 shrink-0",
+                  isActive
+                    ? "text-[#5ed29c]"
+                    : "text-neutral-400 group-hover:text-white",
+                  !collapsed && "mr-3"
+                )}
+              />
 
-              {!collapsed && (
-                <span className="truncate">{item.label}</span>
-              )}
+              {!collapsed && <span className="truncate">{item.label}</span>}
             </Link>
           );
         })}
@@ -152,11 +166,11 @@ export function Sidebar({ plan, email, fullName }: SidebarProps) {
 
       <Separator className="bg-white/[0.05]" />
 
-      {/* Upgrade Banner (only shown if not collapsed and on free plan) */}
+      {/* Upgrade Banner */}
       {plan === "free" && !collapsed && (
-        <div className="p-4">
-          <Link href="/upgrade?from=sidebar">
-            <div className="flex flex-col gap-2 rounded-xl bg-gradient-to-br from-[#5ed29c]/20 via-[#5ed29c]/5 to-transparent border border-[#5ed29c]/25 p-4 text-left shadow-[0_0_20px_rgba(94,210,156,0.06)] hover:border-[#5ed29c]/50 transition-all duration-300">
+        <div className="p-4 shrink-0">
+          <Link href="/upgrade?from=sidebar" prefetch={true} onClick={onNavigate}>
+            <div className="flex flex-col gap-2 rounded-xl bg-gradient-to-br from-[#5ed29c]/15 via-[#5ed29c]/5 to-transparent border border-[#5ed29c]/25 p-4 text-left hover:border-[#5ed29c]/50 transition-colors duration-150">
               <div className="flex items-center gap-2 text-xs font-bold text-[#5ed29c]">
                 <Sparkles className="h-4 w-4" />
                 <span>Free Tier Account</span>
@@ -173,9 +187,9 @@ export function Sidebar({ plan, email, fullName }: SidebarProps) {
       )}
 
       {plan === "free" && collapsed && (
-        <div className="p-3 flex justify-center">
-          <Link href="/upgrade?from=sidebar" title="Upgrade account">
-            <div className="h-9 w-9 rounded-xl bg-[#5ed29c]/10 flex items-center justify-center text-[#5ed29c] hover:bg-[#5ed29c]/20 transition">
+        <div className="p-3 flex justify-center shrink-0">
+          <Link href="/upgrade?from=sidebar" title="Upgrade account" prefetch={true}>
+            <div className="h-9 w-9 rounded-xl bg-[#5ed29c]/10 flex items-center justify-center text-[#5ed29c] hover:bg-[#5ed29c]/20 transition-colors">
               <Sparkles className="h-4.5 w-4.5" />
             </div>
           </Link>
@@ -183,7 +197,7 @@ export function Sidebar({ plan, email, fullName }: SidebarProps) {
       )}
 
       {/* User Footer Profile */}
-      <div className="border-t border-white/[0.05] p-4 bg-white/[0.005]">
+      <div className="border-t border-white/[0.05] p-4 bg-white/[0.01] shrink-0">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3 min-w-0">
             <Avatar className="h-8 w-8 border border-white/10 shrink-0">
@@ -194,7 +208,7 @@ export function Sidebar({ plan, email, fullName }: SidebarProps) {
             {!collapsed && (
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-bold text-white leading-none">
-                  {fullName || email.split("@")[0]}
+                  {fullName || email.split("@")[0] || "Account"}
                 </p>
                 <div className="truncate text-[10px] text-neutral-400 mt-1">
                   {plan !== "free" ? (
@@ -213,6 +227,6 @@ export function Sidebar({ plan, email, fullName }: SidebarProps) {
           )}
         </div>
       </div>
-    </motion.aside>
+    </aside>
   );
-}
+});

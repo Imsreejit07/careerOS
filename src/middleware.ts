@@ -14,11 +14,9 @@ const isProtectedRoute = createRouteMatcher([
   "/upgrade(.*)",
 ]);
 
-const isPublicAuthRoute = createRouteMatcher([
-  "/",
+const isAuthRoute = createRouteMatcher([
   "/login(.*)",
   "/signup(.*)",
-  "/sso-callback(.*)",
 ]);
 
 const hasClerkConfig =
@@ -26,25 +24,32 @@ const hasClerkConfig =
   Boolean(process.env.CLERK_SECRET_KEY);
 
 const clerkHandler = clerkMiddleware(async (auth, req) => {
-  // ────────────────────────────────────────────────────────────
-  // CRITICAL: If this is a Clerk handshake (e.g. OAuth returning),
-  // let Clerk handle it completely — do NOT interfere.
-  // ────────────────────────────────────────────────────────────
+  // Let Clerk OAuth handshake complete immediately without interference
   if (req.nextUrl.searchParams.has("__clerk_handshake")) {
+    return NextResponse.next();
+  }
+
+  const protectedMatch = isProtectedRoute(req);
+  const authRouteMatch = isAuthRoute(req);
+
+  // Fast path: skip auth verification completely on public pages & webhooks
+  if (!protectedMatch && !authRouteMatch) {
     return NextResponse.next();
   }
 
   const { userId } = await auth();
 
-  // If user is already signed in and visits login/signup, redirect to dashboard
-  if (userId && isPublicAuthRoute(req)) {
+  // Signed-in user visiting login/signup goes straight to dashboard
+  if (userId && authRouteMatch) {
     return NextResponse.redirect(new URL("/dashboard", req.url));
   }
 
-  // Protect authenticated routes
-  if (isProtectedRoute(req) && !userId) {
+  // Unauthenticated user visiting protected route goes to login
+  if (protectedMatch && !userId) {
     return NextResponse.redirect(new URL("/login", req.url));
   }
+
+  return NextResponse.next();
 });
 
 export default function middleware(
@@ -59,9 +64,7 @@ export default function middleware(
 
 export const config = {
   matcher: [
-    // Skip Next.js internals and all static files, unless found in search params
-    '/((?!_next|[^?]*\\.[^?]+$).*)',
-    // Always run for API routes
-    '/(api|trpc)(.*)',
+    "/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest|pdf|mp4)).*)",
+    "/(api|trpc)(.*)",
   ],
 };

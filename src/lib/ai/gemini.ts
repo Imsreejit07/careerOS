@@ -74,53 +74,8 @@ function getClient(rotate = false): GoogleGenAI {
   return new GoogleGenAI({ apiKey: key });
 }
 
-class RequestQueue {
-  private queue: (() => Promise<unknown>)[] = [];
-  private processing = false;
-  private lastCompletedTime = 0;
-  private minInterval = 4500; // Force at least 4.5 seconds between completions
-
-  async add<T>(fn: () => Promise<T>): Promise<T> {
-    return new Promise<T>((resolve, reject) => {
-      this.queue.push(async () => {
-        try {
-          const now = Date.now();
-          const elapsed = now - this.lastCompletedTime;
-          if (elapsed < this.minInterval) {
-            const delay = this.minInterval - elapsed;
-            console.warn(`[AI QUEUE] Pacing request. Sleeping for ${delay}ms...`);
-            await new Promise((r) => setTimeout(r, delay));
-          }
-          const res = await fn();
-          this.lastCompletedTime = Date.now();
-          resolve(res);
-        } catch (err) {
-          this.lastCompletedTime = Date.now();
-          reject(err);
-        }
-      });
-      this.processNext();
-    });
-  }
-
-  private async processNext() {
-    if (this.processing || this.queue.length === 0) return;
-    this.processing = true;
-    const next = this.queue.shift();
-    if (next) {
-      try {
-        await next();
-      } catch {
-        // Handled within promise wrappers
-      }
-    }
-    this.processing = false;
-    this.processNext();
-  }
-}
-
-const aiRequestQueue = new RequestQueue();
-
+// Use a fast Gemini model with direct concurrent execution (no global serialized sleep queue).
+// Rate limits are handled per-request with exponential backoff + jitter + key rotation.
 const MODEL = "gemini-2.5-flash";
 
 interface GenerateOptions {
@@ -133,51 +88,43 @@ interface GenerateOptions {
 }
 
 /**
- * Retries a Gemini API call with exponential backoff and random jitter if it hits a 429 rate limit
- * or transient network errors. Uses a global request queue to space requests by at least 4.5 seconds.
+ * Calls Gemini concurrently with exponential backoff + jitter only when a 429 or transient error occurs.
  */
 async function generateContentWithRetry(
   client: GoogleGenAI,
   options: GenerateOptions,
   retries = 3,
-  initialDelayMs = 1500
+  initialDelayMs = 600
 ): Promise<GenerateContentResponse> {
-  return aiRequestQueue.add(async () => {
-    let delay = initialDelayMs;
-    for (let i = 0; i < retries; i++) {
-      try {
-        const result = await client.models.generateContent({
-          model: MODEL,
-          contents: options.contents,
-          config: {
-            systemInstruction: options.systemInstruction,
-            temperature: options.temperature,
-            topP: options.topP,
-            maxOutputTokens: options.maxOutputTokens,
-            responseMimeType: options.responseMimeType,
-          },
-        });
-        return result;
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        const isRateLimit = /rate|quota|429/i.test(msg);
-        const isTransient = /fetch|network|ECONN|500|503/i.test(msg);
+  let delay = initialDelayMs;
+  for (let i = 0; i < retries; i++) {
+    try {
+      return await client.models.generateContent({
+        model: MODEL,
+        contents: options.contents,
+        config: {
+          systemInstruction: options.systemInstruction,
+          temperature: options.temperature,
+          topP: options.topP,
+          maxOutputTokens: options.maxOutputTokens,
+          responseMimeType: options.responseMimeType,
+        },
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const isRateLimit = /rate|quota|429/i.test(msg);
+      const isTransient = /fetch|network|ECONN|500|503/i.test(msg);
 
-        if ((isRateLimit || isTransient) && i < retries - 1) {
-          const jitter = Math.random() * 1000;
-          const sleepTime = delay + jitter;
-          console.warn(
-            `Gemini API call failed: ${msg}. Retrying in ${Math.round(sleepTime)}ms... (Attempt ${i + 1}/${retries})`
-          );
-          await new Promise((resolve) => setTimeout(resolve, sleepTime));
-          delay *= 2;
-          continue;
-        }
-        throw err;
+      if ((isRateLimit || isTransient) && i < retries - 1) {
+        const jitter = Math.random() * 400;
+        await new Promise((resolve) => setTimeout(resolve, delay + jitter));
+        delay *= 2;
+        continue;
       }
+      throw err;
     }
-    throw new Error("Retry logic error: should never reach here.");
-  });
+  }
+  throw new Error("Retry logic error: should never reach here.");
 }
 
 /**

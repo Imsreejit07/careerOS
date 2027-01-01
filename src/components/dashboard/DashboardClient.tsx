@@ -224,8 +224,8 @@ export function DashboardClient({
         <h3 className="text-xs font-bold tracking-wider text-neutral-400 uppercase mb-4">PLATFORM SERVICES</h3>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {quickActions.map((a) => (
-            <Link key={a.href} href={a.href}>
-              <Card className="premium-glass luxury-border border-none bg-white/[0.01] group hover:bg-white/[0.03] transition-all duration-300">
+            <Link key={a.href} href={a.href} prefetch={true}>
+              <Card className="premium-glass luxury-border border-none bg-white/[0.01] group hover:bg-white/[0.03] transition-colors duration-150">
                 <CardContent className="flex items-center gap-4 p-4.5">
                   <div className={`flex h-11 w-11 items-center justify-center rounded-xl bg-white/[0.02] border border-white/[0.06] ${a.color} group-hover:scale-105 transition-transform`}>
                     <a.icon className="h-5 w-5" />

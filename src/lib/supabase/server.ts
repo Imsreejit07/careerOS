@@ -4,6 +4,9 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database";
 import { cache } from "react";
 
+// Process-level singleton for the admin client to reuse HTTP connections / keep-alive
+let _adminClient: SupabaseClient<Database> | null = null;
+
 /**
  * Supabase client for Server Components and Server Actions.
  * Reads/writes the auth cookies so the user's session is honored.
@@ -58,14 +61,23 @@ export const getCachedProfile = cache(async (userId: string) => {
 });
 
 /**
- * Supabase client using the service-role key. Bypasses RLS.
- * ONLY use server-side for operations like Stripe webhook handling.
+ * Singleton Supabase client using the service-role key. Bypasses RLS.
+ * Reuses a single instance per Node.js process to avoid repeated setup overhead.
+ * ONLY use server-side.
  */
 export function createSupabaseAdminClient(): SupabaseClient<Database> {
-  return createClient<Database>(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-  );
+  if (!_adminClient) {
+    _adminClient = createClient<Database>(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.SUPABASE_SERVICE_ROLE_KEY!,
+      {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+          detectSessionInUrl: false,
+        },
+      }
+    );
+  }
+  return _adminClient;
 }
-
-

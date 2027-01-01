@@ -42,71 +42,108 @@ export interface DashboardData {
   };
 }
 
-export async function getDashboardData(userId?: string): Promise<DashboardData> {
-  const { userId: clerkUserId } = await auth();
-  
+export async function getDashboardData(
+  userId?: string,
+  profileMeta?: { created_at: string; email: string }
+): Promise<DashboardData> {
   let activeUserId = userId;
   if (!activeUserId) {
+    const { userId: clerkUserId } = await auth();
     if (!clerkUserId) throw new Error("Not authenticated");
     activeUserId = getUuidFromClerkId(clerkUserId);
   }
 
   const supabase = createSupabaseAdminClient();
-  const weeklyWindowStart = new Date();
-  weeklyWindowStart.setDate(weeklyWindowStart.getDate() - 7);
+  const weeklyWindowStart = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
 
-  // Run consolidated database queries in parallel (4 total queries)
+  // Execute narrow, indexed parallel queries — never fetch unbounded raw_text or full analyses blobs
   const [
-    resumesRes,
-    analysesRes,
-    appsRes,
+    latestResumeRes,
+    recentResumesMetaRes,
+    resumesCountRes,
+    recentAnalysesRes,
+    analysesCountRes,
+    weeklyAnalysesCountRes,
+    latestResumeAnalysisRes,
+    appStatusesRes,
     profileRes,
   ] = await Promise.all([
     supabase
       .from("resumes")
-      .select("*")
+      .select("id, user_id, file_name, file_size, storage_path, raw_text, created_at")
       .eq("user_id", activeUserId)
-      .order("created_at", { ascending: false }),
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    supabase
+      .from("resumes")
+      .select("id, file_name, file_size, created_at")
+      .eq("user_id", activeUserId)
+      .order("created_at", { ascending: false })
+      .limit(3),
+    supabase
+      .from("resumes")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", activeUserId),
     supabase
       .from("analyses")
-      .select("*")
+      .select("id, user_id, resume_id, type, result, job_description, created_at")
       .eq("user_id", activeUserId)
-      .order("created_at", { ascending: false }),
+      .order("created_at", { ascending: false })
+      .limit(5),
+    supabase
+      .from("analyses")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", activeUserId),
+    supabase
+      .from("analyses")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", activeUserId)
+      .gte("created_at", weeklyWindowStart),
+    supabase
+      .from("analyses")
+      .select("id, type, result, created_at")
+      .eq("user_id", activeUserId)
+      .eq("type", "resume_analysis")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
     supabase
       .from("applications")
-      .select("*")
-      .eq("user_id", activeUserId)
-      .order("updated_at", { ascending: false }),
-    supabase
-      .from("profiles")
-      .select("created_at, email")
-      .eq("id", activeUserId)
-      .maybeSingle(),
+      .select("status")
+      .eq("user_id", activeUserId),
+    profileMeta
+      ? Promise.resolve({ data: profileMeta })
+      : supabase
+          .from("profiles")
+          .select("created_at, email")
+          .eq("id", activeUserId)
+          .maybeSingle(),
   ]);
 
-  const resumes = (resumesRes.data as Resume[]) || [];
-  const allAnalyses = (analysesRes.data as unknown as Analysis[]) || [];
-  const recentAnalyses = allAnalyses.slice(0, 5);
-  const applications = (appsRes.data as Application[]) || [];
+  const latestResume = latestResumeRes.data as Resume | null;
+  const recentResumesMeta = (recentResumesMetaRes.data || []) as Array<
+    Pick<Resume, "id" | "file_name" | "file_size" | "created_at">
+  >;
+  const recentAnalyses = ((recentAnalysesRes.data as unknown) as Analysis[]) || [];
+  const latestResumeAnalysis = (latestResumeAnalysisRes.data as unknown as Analysis | null) || null;
+  const appStatuses = appStatusesRes.data || [];
   const profile = profileRes.data;
 
-  const weeklyAnalysesCount = allAnalyses.filter((a) => new Date(a.created_at) >= weeklyWindowStart).length;
-  const latestResumeAnalysis = allAnalyses.find((a) => a.type === "resume_analysis");
-
-  const applicationsByStatus = applications.reduce<Record<string, number>>((acc, row) => {
+  const applicationsByStatus = appStatuses.reduce<Record<string, number>>((acc, row) => {
     const status = row.status || "unknown";
     acc[status] = (acc[status] || 0) + 1;
     return acc;
   }, {});
 
-  // 1. Calculate dynamic career score
+  // 1. Dynamic career score
   let careerScore = 0;
-  if (latestResumeAnalysis && latestResumeAnalysis.result) {
+  if (latestResumeAnalysis?.result) {
     const res = latestResumeAnalysis.result as { atsScore?: number };
     careerScore = res.atsScore || 0;
   }
 
-  // 2. Parse latest profile to calculate roadmap progress dynamically
+  // 2. Roadmap progress from only the latest resume
   let targetRole = "Software Engineer";
   let roadmapTitle = "General Software Engineering";
   let currentStep = 1;
@@ -114,41 +151,38 @@ export async function getDashboardData(userId?: string): Promise<DashboardData> 
   let skillGaps = 4;
   let roadmapProgress = 25;
 
-  const latestResume = resumes[0];
   if (latestResume?.raw_text) {
     try {
       const parsedProfile = parseResumeProfile(latestResume.raw_text);
       targetRole = parsedProfile.title || "Software Engineer";
       const isFrontend = /frontend|react|ui|ux|web/i.test(targetRole);
       roadmapTitle = isFrontend ? "React Design Architecture" : "Distributed Systems & Databases";
-      
+
       const userSkills = (parsedProfile.skills || []).map((s) => s.toLowerCase());
       const feSkills = ["javascript", "react", "tailwind", "typescript", "next.js", "testing"];
       const beSkills = ["node", "sql", "grpc", "redis", "docker", "caching"];
       const targetSkills = isFrontend ? feSkills : beSkills;
-      
+
       let matchedCount = 0;
       targetSkills.forEach((ts) => {
         if (userSkills.some((us) => us.includes(ts) || ts.includes(us))) {
           matchedCount++;
         }
       });
-      
+
       totalSteps = targetSkills.length;
       currentStep = Math.min(matchedCount + 1, totalSteps);
       skillGaps = totalSteps - matchedCount;
       roadmapProgress = Math.round((matchedCount / totalSteps) * 100);
-      if (roadmapProgress === 0) {
-        roadmapProgress = 15;
-      }
+      if (roadmapProgress === 0) roadmapProgress = 15;
     } catch (e) {
       console.warn("Failed to compile roadmap milestones:", e);
     }
   }
 
-  // 3. Compile dynamic AI recommendations
+  // 3. Dynamic recommendations
   const recommendations: { id: string; category: string; text: string; impact: string; tool: string }[] = [];
-  if (latestResumeAnalysis && latestResumeAnalysis.result) {
+  if (latestResumeAnalysis?.result) {
     const res = latestResumeAnalysis.result as {
       weaknesses?: { issue: string; severity: string }[];
       missingKeywords?: string[];
@@ -176,7 +210,6 @@ export async function getDashboardData(userId?: string): Promise<DashboardData> 
     }
   }
 
-  // Fallback default recommendations
   if (recommendations.length === 0) {
     recommendations.push(
       {
@@ -203,7 +236,7 @@ export async function getDashboardData(userId?: string): Promise<DashboardData> 
     );
   }
 
-  // 4. Construct live workspace timeline events
+  // 4. Compact workspace timeline
   const timelineEvents: { title: string; time: string; timestamp: number; desc: string; status: "success" | "info" }[] = [];
 
   if (profile) {
@@ -216,8 +249,7 @@ export async function getDashboardData(userId?: string): Promise<DashboardData> 
     });
   }
 
-  // Resumes Uploaded Events
-  resumes.slice(0, 3).forEach((r) => {
+  recentResumesMeta.forEach((r) => {
     timelineEvents.push({
       title: "Resume Document Parsed",
       time: timeAgo(r.created_at),
@@ -227,10 +259,9 @@ export async function getDashboardData(userId?: string): Promise<DashboardData> 
     });
   });
 
-  // Analyses Events
   recentAnalyses.slice(0, 3).forEach((a) => {
     let title = "AI Analysis Completed";
-    let desc = `Successfully compiled AI diagnostics scorecard.`;
+    let desc = "Successfully compiled AI diagnostics scorecard.";
     if (a.type === "resume_analysis") {
       const ats = (a.result as { atsScore?: number })?.atsScore || 0;
       title = "Resume Scoring Complete";
@@ -253,13 +284,12 @@ export async function getDashboardData(userId?: string): Promise<DashboardData> 
     });
   });
 
-  // Sort timeline by timestamp descending
   timelineEvents.sort((a, b) => b.timestamp - a.timestamp);
 
   return {
-    resumes,
+    resumes: latestResume ? [latestResume] : [],
     recentAnalyses,
-    applications,
+    applications: [],
     careerScore,
     roadmap: {
       roleName: targetRole,
@@ -277,11 +307,11 @@ export async function getDashboardData(userId?: string): Promise<DashboardData> 
       status: e.status,
     })),
     stats: {
-      resumes_count: resumes.length,
-      analyses_count: allAnalyses.length,
-      applications_count: applications.length,
+      resumes_count: resumesCountRes.count ?? recentResumesMeta.length,
+      analyses_count: analysesCountRes.count ?? recentAnalyses.length,
+      applications_count: appStatuses.length,
       applications_by_status: applicationsByStatus,
-      weekly_analyses: weeklyAnalysesCount,
+      weekly_analyses: weeklyAnalysesCountRes.count ?? 0,
     },
   };
 }

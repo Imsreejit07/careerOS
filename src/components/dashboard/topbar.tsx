@@ -9,7 +9,7 @@ interface TopbarProps {
 
 export function Topbar({ onMobileMenuToggle }: TopbarProps) {
   return (
-    <header className="flex h-14 items-center justify-between border-b border-border bg-card/60 px-4 backdrop-blur-sm">
+    <header className="flex h-14 items-center justify-between border-b border-border bg-[#0a100e]/95 px-4 shrink-0">
       <div className="flex items-center gap-2">
         {/* Mobile menu button (hidden on desktop, sidebar always visible) */}
         <Button

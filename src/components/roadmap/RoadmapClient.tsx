@@ -50,13 +50,15 @@ export function RoadmapClient({ initialData }: RoadmapClientProps) {
 
   return (
     <div className="mx-auto max-w-6xl space-y-8 animate-fade-in text-neutral-200 px-1 relative pb-20">
-      {/* Decorative Blur Backgrounds */}
-      <div className="absolute top-1/4 left-1/4 -translate-y-1/2 pointer-events-none z-0">
-        <div className="w-[350px] h-[350px] rounded-full bg-[#5ed29c]/5 blur-[90px]" />
-      </div>
-      <div className="absolute bottom-1/4 right-1/4 pointer-events-none z-0">
-        <div className="w-[300px] h-[300px] rounded-full bg-cyan-500/5 blur-[80px]" />
-      </div>
+      {/* Lightweight Ambient Radial Backgrounds */}
+      <div
+        className="pointer-events-none absolute top-0 left-1/4 h-[360px] w-[360px] -translate-x-1/2 rounded-full z-0"
+        style={{ background: "radial-gradient(circle, rgba(94, 210, 156, 0.08) 0%, transparent 70%)" }}
+      />
+      <div
+        className="pointer-events-none absolute bottom-1/4 right-1/4 h-[320px] w-[320px] rounded-full z-0"
+        style={{ background: "radial-gradient(circle, rgba(6, 182, 212, 0.07) 0%, transparent 70%)" }}
+      />
 
       {/* Warning/Info Banner if no resume has been uploaded */}
       {!initialData.hasResume && (

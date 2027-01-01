@@ -68,18 +68,12 @@ const FEATURES_DATA = [
 
 export default function LandingPage() {
   const [scrolled, setScrolled] = useState(false);
-  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    setMounted(true);
     const handleScroll = () => {
-      if (window.scrollY > 20) {
-        setScrolled(true);
-      } else {
-        setScrolled(false);
-      }
+      setScrolled(window.scrollY > 20);
     };
-    window.addEventListener("scroll", handleScroll);
+    window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
@@ -95,8 +89,8 @@ export default function LandingPage() {
       {/* Floating Header */}
       <header className={`sticky top-0 z-50 transition-all duration-300 border-b ${
         scrolled
-          ? "border-white/[0.06] bg-[#070b0a]/75 backdrop-blur-md shadow-lg shadow-black/20"
-          : "border-transparent bg-transparent backdrop-blur-none"
+          ? "border-white/[0.06] bg-[#070b0a]/95 shadow-lg shadow-black/20"
+          : "border-transparent bg-transparent"
       }`}>
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <Logo />
@@ -121,29 +115,14 @@ export default function LandingPage() {
 
       {/* Hero Section */}
       <section className="relative min-h-[90vh] flex items-center justify-center pt-10 pb-20 md:pt-16 md:pb-28 overflow-hidden">
-        {/* Fullscreen Video Background */}
-        <div className="absolute inset-0 z-0 select-none pointer-events-none overflow-hidden" suppressHydrationWarning>
-          <div className="absolute inset-0 z-10 bg-[radial-gradient(circle_at_center,rgba(94,210,156,0.15),transparent_50%)]" />
-          {mounted && (
-            <video
-              autoPlay
-              loop
-              muted
-              playsInline
-              preload="auto"
-              className="absolute inset-0 h-full w-full object-cover opacity-50"
-            >
-              <source src="/hero-bg.mp4" type="video/mp4" />
-            </video>
-          )}
-          <div className="absolute inset-0 z-10 bg-gradient-to-r from-[#070b0a] via-transparent to-[#070b0a]" />
-          <div className="absolute inset-0 z-10 bg-gradient-to-t from-[#070b0a] via-transparent to-transparent" />
-        </div>
-
-        {/* Large Central Glow Effect */}
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none z-0">
-          <div className="w-[500px] h-[500px] rounded-full bg-radial-gradient from-[#5ed29c]/15 via-cyan-500/5 to-transparent blur-[100px]" />
-        </div>
+        {/* Lightweight Ambient Hero Background */}
+        <div
+          className="absolute inset-0 z-0 select-none pointer-events-none"
+          style={{
+            background:
+              "radial-gradient(circle at 50% 40%, rgba(94, 210, 156, 0.18) 0%, rgba(6, 182, 212, 0.05) 35%, transparent 68%)",
+          }}
+        />
 
         {/* Hero Content Area */}
         <div className="relative mx-auto max-w-5xl px-4 text-center z-20 flex flex-col items-center">
@@ -241,9 +220,10 @@ export default function LandingPage() {
 
       {/* Features Grid Section */}
       <section id="features" className="relative max-w-7xl mx-auto px-4 py-24 sm:px-6 lg:px-8 border-t border-white/[0.04] bg-[#070b0a]">
-        <div className="absolute top-10 right-10 pointer-events-none">
-          <div className="w-[300px] h-[300px] rounded-full bg-[#5ed29c]/5 blur-[80px]" />
-        </div>
+        <div
+          className="pointer-events-none absolute top-10 right-10 h-[320px] w-[320px] rounded-full"
+          style={{ background: "radial-gradient(circle, rgba(94, 210, 156, 0.08) 0%, transparent 70%)" }}
+        />
 
         <div className="mb-16 text-center">
           <h2 className="text-xs font-bold tracking-widest text-[#5ed29c] uppercase mb-3">PRODUCT PLATFORM</h2>
@@ -290,9 +270,10 @@ export default function LandingPage() {
 
       {/* Alternating Showcase Section */}
       <section className="relative max-w-7xl mx-auto px-4 py-24 sm:px-6 lg:px-8 border-t border-white/[0.04] bg-[#070b0a] space-y-32">
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none">
-          <div className="w-[500px] h-[500px] rounded-full bg-[#5ed29c]/5 blur-[120px]" />
-        </div>
+        <div
+          className="pointer-events-none absolute top-1/2 left-1/2 h-[520px] w-[520px] -translate-x-1/2 -translate-y-1/2 rounded-full"
+          style={{ background: "radial-gradient(circle, rgba(94, 210, 156, 0.07) 0%, transparent 70%)" }}
+        />
 
         <div className="text-center max-w-3xl mx-auto mb-16">
           <h2 className="text-xs font-bold tracking-widest text-[#5ed29c] uppercase mb-3">PRODUCT SHOWCASE</h2>
@@ -401,9 +382,10 @@ export default function LandingPage() {
 
       {/* Pricing Section */}
       <section id="pricing" className="relative max-w-7xl mx-auto px-4 py-24 sm:px-6 lg:px-8 border-t border-white/[0.04] bg-[#070b0a]">
-        <div className="absolute bottom-10 left-10 pointer-events-none">
-          <div className="w-[300px] h-[300px] rounded-full bg-cyan-500/5 blur-[80px]" />
-        </div>
+        <div
+          className="pointer-events-none absolute bottom-10 left-10 h-[320px] w-[320px] rounded-full"
+          style={{ background: "radial-gradient(circle, rgba(6, 182, 212, 0.07) 0%, transparent 70%)" }}
+        />
 
         <div className="mb-16 text-center">
           <h2 className="text-xs font-bold tracking-widest text-[#5ed29c] uppercase mb-3">MEMBERSHIPS</h2>
@@ -529,7 +511,7 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <footer className="border-t border-white/[0.04] py-12 bg-[#070b0a]/80 backdrop-blur">
+      <footer className="border-t border-white/[0.04] py-12 bg-[#070b0a]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-6">
           <Logo />
           <div className="flex gap-8 text-neutral-500 text-xs font-medium">

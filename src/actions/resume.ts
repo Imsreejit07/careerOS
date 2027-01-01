@@ -109,22 +109,23 @@ export async function analyzeResume(resumeId: string): Promise<
   const derivedUuid = getUuidFromClerkId(userId);
   const supabase = createSupabaseAdminClient();
 
-  // Check usage
-  const usage = await canUseTool("resume_analysis");
+  // Run usage check and resume text fetch in parallel (1 round-trip instead of 2)
+  const [usage, { data: resume, error }] = await Promise.all([
+    canUseTool("resume_analysis", derivedUuid),
+    supabase
+      .from("resumes")
+      .select("raw_text, id")
+      .eq("id", resumeId)
+      .eq("user_id", derivedUuid)
+      .maybeSingle(),
+  ]);
+
   if (!usage.allowed) {
     return {
       success: false,
       error: usage.reason || "Free limit reached. Upgrade for unlimited.",
     };
   }
-
-  // Get resume text
-  const { data: resume, error } = await supabase
-    .from("resumes")
-    .select("raw_text, id")
-    .eq("id", resumeId)
-    .eq("user_id", derivedUuid)
-    .single();
 
   if (error || !resume?.raw_text) {
     return { success: false, error: "Resume not found." };
@@ -152,9 +153,8 @@ export async function analyzeResume(resumeId: string): Promise<
       return { success: false, error: "Failed to save analysis." };
     }
 
-    // Record usage
-    await recordUsage("resume_analysis");
-    await track({
+    await recordUsage("resume_analysis", derivedUuid);
+    track({
       event: AnalyticsEvents.ANALYSIS_RUN,
       userId: derivedUuid,
       properties: { tool: "resume_analysis", atsScore: result.atsScore },
@@ -164,7 +164,7 @@ export async function analyzeResume(resumeId: string): Promise<
   } catch (err) {
     const msg =
       err instanceof AIError ? err.message : "Analysis failed. Please try again.";
-    await track({
+    track({
       event: AnalyticsEvents.ANALYSIS_FAILED,
       userId: derivedUuid,
       properties: { tool: "resume_analysis", error: msg },
@@ -184,16 +184,16 @@ export async function getAnalysis(analysisId: string) {
 
   const { data } = await supabase
     .from("analyses")
-    .select("*")
+    .select("id, user_id, resume_id, type, result, job_description, created_at")
     .eq("id", analysisId)
     .eq("user_id", derivedUuid)
-    .single();
+    .maybeSingle();
 
   return data;
 }
 
 /**
- * List user's resumes.
+ * List user's resumes (bounded to latest 50).
  */
 export async function listResumes(): Promise<Resume[]> {
   const { userId } = await auth();
@@ -203,9 +203,10 @@ export async function listResumes(): Promise<Resume[]> {
 
   const { data } = await supabase
     .from("resumes")
-    .select("*")
+    .select("id, user_id, storage_path, file_name, raw_text, file_size, created_at")
     .eq("user_id", derivedUuid)
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false })
+    .limit(50);
 
   return (data as Resume[]) || [];
 }

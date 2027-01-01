@@ -3,6 +3,8 @@
 import { z } from "zod";
 import { runStructured } from "@/lib/ai/gemini";
 import { recordUsage, canUseTool } from "@/lib/usage";
+import { auth } from "@clerk/nextjs/server";
+import { getUuidFromClerkId } from "@/lib/clerk";
 
 // Schema for Post Writer
 const PostWriterResponseSchema = z.object({
@@ -206,8 +208,11 @@ export async function writeLinkedInPostAction(args: {
   formulaCode: string;
   extraContext?: string;
 }): Promise<{ success: true; result: PostWriterResponse } | { success: false; error: string }> {
-  // Check usage constraints
-  const usage = await canUseTool("linkedin");
+  const { userId } = await auth();
+  if (!userId) return { success: false, error: "Not authenticated." };
+  const derivedUuid = getUuidFromClerkId(userId);
+
+  const usage = await canUseTool("linkedin", derivedUuid);
   if (!usage.allowed) {
     return { success: false, error: usage.reason || "Limit reached. Please upgrade." };
   }
@@ -248,7 +253,7 @@ export async function writeLinkedInPostAction(args: {
       schema: PostWriterResponseSchema,
     });
 
-    await recordUsage("linkedin");
+    await recordUsage("linkedin", derivedUuid);
     return { success: true, result };
   } catch (err) {
     return { success: false, error: err instanceof Error ? err.message : "Generation failed." };
@@ -258,7 +263,11 @@ export async function writeLinkedInPostAction(args: {
 export async function extractHookFormulaAction(
   postText: string
 ): Promise<{ success: true; result: HookExtractorResponse } | { success: false; error: string }> {
-  const usage = await canUseTool("linkedin");
+  const { userId } = await auth();
+  if (!userId) return { success: false, error: "Not authenticated." };
+  const derivedUuid = getUuidFromClerkId(userId);
+
+  const usage = await canUseTool("linkedin", derivedUuid);
   if (!usage.allowed) {
     return { success: false, error: usage.reason || "Limit reached." };
   }
@@ -289,7 +298,7 @@ export async function extractHookFormulaAction(
       schema: HookExtractorResponseSchema,
     });
 
-    await recordUsage("linkedin");
+    await recordUsage("linkedin", derivedUuid);
     return { success: true, result };
   } catch (err) {
     return { success: false, error: err instanceof Error ? err.message : "Extraction failed." };
@@ -301,7 +310,11 @@ export async function generateWeeklyContentPlannerAction(args: {
   targetAudience: string;
   mainTopics: string[];
 }): Promise<{ success: true; result: ContentPlannerResponse } | { success: false; error: string }> {
-  const usage = await canUseTool("linkedin");
+  const { userId } = await auth();
+  if (!userId) return { success: false, error: "Not authenticated." };
+  const derivedUuid = getUuidFromClerkId(userId);
+
+  const usage = await canUseTool("linkedin", derivedUuid);
   if (!usage.allowed) {
     return { success: false, error: usage.reason || "Limit reached." };
   }
@@ -334,7 +347,7 @@ export async function generateWeeklyContentPlannerAction(args: {
       schema: ContentPlannerResponseSchema,
     });
 
-    await recordUsage("linkedin");
+    await recordUsage("linkedin", derivedUuid);
     return { success: true, result };
   } catch (err) {
     return { success: false, error: err instanceof Error ? err.message : "Planner generation failed." };
@@ -346,7 +359,11 @@ export async function generateEngagementCommentAction(args: {
   contextPost?: string;
   relation: "author-reply" | "viewer-comment";
 }): Promise<{ success: true; result: EngagementCommentResponse } | { success: false; error: string }> {
-  const usage = await canUseTool("linkedin");
+  const { userId } = await auth();
+  if (!userId) return { success: false, error: "Not authenticated." };
+  const derivedUuid = getUuidFromClerkId(userId);
+
+  const usage = await canUseTool("linkedin", derivedUuid);
   if (!usage.allowed) {
     return { success: false, error: usage.reason || "Limit reached." };
   }
@@ -379,7 +396,7 @@ export async function generateEngagementCommentAction(args: {
       schema: EngagementCommentResponseSchema,
     });
 
-    await recordUsage("linkedin");
+    await recordUsage("linkedin", derivedUuid);
     return { success: true, result };
   } catch (err) {
     return { success: false, error: err instanceof Error ? err.message : "Engagement helper failed." };

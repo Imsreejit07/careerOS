@@ -52,7 +52,18 @@ export async function runAnalysis(args: {
   const derivedUuid = getUuidFromClerkId(userId);
   const supabase = createSupabaseAdminClient();
 
-  const usage = await canUseTool(args.type);
+  const [usage, resumeRes] = await Promise.all([
+    canUseTool(args.type, derivedUuid),
+    !args.customResumeText && args.resumeId
+      ? supabase
+          .from("resumes")
+          .select("raw_text")
+          .eq("id", args.resumeId)
+          .eq("user_id", derivedUuid)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
+
   if (!usage.allowed) {
     return {
       success: false,
@@ -60,16 +71,10 @@ export async function runAnalysis(args: {
     };
   }
 
-  let resumeText = args.customResumeText || "";
-  if (!resumeText && args.resumeId) {
-    const { data: resume } = await supabase
-      .from("resumes")
-      .select("raw_text")
-      .eq("id", args.resumeId)
-      .eq("user_id", derivedUuid)
-      .single();
-    resumeText = (resume as { raw_text: string | null } | null)?.raw_text || "";
-  }
+  const resumeText =
+    args.customResumeText ||
+    (resumeRes.data as { raw_text: string | null } | null)?.raw_text ||
+    "";
 
   const parts: string[] = [args.type];
   if (resumeText) parts.push(resumeText);
@@ -88,8 +93,8 @@ export async function runAnalysis(args: {
       .maybeSingle();
 
     if (cachedAnalysis) {
-      await recordUsage(args.type);
-      await track({
+      await recordUsage(args.type, derivedUuid);
+      track({
         event: AnalyticsEvents.ANALYSIS_RUN,
         userId: derivedUuid,
         properties: { tool: args.type, cached: true },
@@ -134,8 +139,8 @@ export async function runAnalysis(args: {
       return { success: false, error: "Failed to save result." };
     }
 
-    await recordUsage(args.type);
-    await track({
+    await recordUsage(args.type, derivedUuid);
+    track({
       event: AnalyticsEvents.ANALYSIS_RUN,
       userId: derivedUuid,
       properties: { tool: args.type, cached: false },

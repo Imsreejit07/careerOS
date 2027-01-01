@@ -51,14 +51,15 @@ export async function getRoadmapData(): Promise<RoadmapResponse> {
   const derivedUuid = getUuidFromClerkId(userId);
   const supabase = createSupabaseAdminClient();
 
-  // Fetch the latest resume
-  const { data: resumes } = await supabase
+  // Fetch only the latest resume text (avoid pulling all historical resumes)
+  const { data: latestResume } = await supabase
     .from("resumes")
-    .select("*")
+    .select("raw_text")
     .eq("user_id", derivedUuid)
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
 
-  const latestResume = resumes?.[0];
   const hasResume = !!latestResume;
 
   let userSkills: string[] = [];
