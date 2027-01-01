@@ -1,4 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="6" fill="#0b100e"/>
-  <text x="16" y="23" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-weight="bold" font-size="20" fill="#5ed29c">C</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#12201b"/>
+      <stop offset="100%" stop-color="#070b0a"/>
+    </linearGradient>
+    <linearGradient id="arc" x1="10" y1="52" x2="54" y2="12" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#267a56" stop-opacity="0.5"/>
+      <stop offset="55%" stop-color="#5ed29c"/>
+      <stop offset="100%" stop-color="#d8f9e9"/>
+    </linearGradient>
+    <linearGradient id="core" x1="24" y1="18" x2="42" y2="46" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="60%" stop-color="#9cf0c8"/>
+      <stop offset="100%" stop-color="#5ed29c"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#bg)"/>
+  <ellipse cx="32" cy="32" rx="21" ry="9.5" transform="rotate(-32 32 32)" stroke="rgba(255,255,255,0.22)" stroke-width="2"/>
+  <path d="M14.5 41.5C19.5 47.8 31.2 46.2 41.5 38.2C51.2 30.6 54.4 20.4 49.5 14.5" stroke="url(#arc)" stroke-width="3" stroke-linecap="round"/>
+  <path d="M32 16L36.2 27.8L48 32L36.2 36.2L32 48L27.8 36.2L16 32L27.8 27.8L32 16Z" fill="url(#core)"/>
+  <circle cx="48.5" cy="15.5" r="3.2" fill="#5ed29c"/>
 </svg>

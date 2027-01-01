@@ -131,12 +131,33 @@ export async function analyzeResume(resumeId: string): Promise<
     return { success: false, error: "Resume not found." };
   }
 
-  // Run AI
+  // Run AI (with DB-level SHA-256 cache check first to save free-tier quota)
   try {
+    const inputHash = await hashInput(resume.raw_text);
+    const { data: cached } = await supabase
+      .from("analyses")
+      .select("id, result")
+      .eq("user_id", derivedUuid)
+      .eq("type", "resume_analysis")
+      .eq("input_hash", inputHash)
+      .maybeSingle();
+
+    if (cached) {
+      track({
+        event: AnalyticsEvents.ANALYSIS_RUN,
+        userId: derivedUuid,
+        properties: { tool: "resume_analysis", cached: true },
+      });
+      return {
+        success: true,
+        analysisId: cached.id,
+        result: cached.result as unknown as ResumeAnalysisResult,
+      };
+    }
+
     const result = await runResumeAnalysis(resume.raw_text);
 
     // Persist
-    const inputHash = await hashInput(resume.raw_text);
     const { data: analysis, error: insertError } = await supabase
       .from("analyses")
       .insert({

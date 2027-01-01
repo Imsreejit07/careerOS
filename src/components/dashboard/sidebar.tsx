@@ -40,7 +40,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Interview Prep", href: "/interview", icon: GraduationCap },
   { label: "Roadmap", href: "/career-roadmap", icon: Compass },
   { label: "LinkedIn", href: "/linkedin", icon: Linkedin },
-  { label: "Tracker", href: "/tracker", icon: ListTodo },
+  { label: "Orbit Pipeline", href: "/tracker", icon: ListTodo },
 ];
 
 interface SidebarProps {
@@ -168,18 +168,15 @@ export const Sidebar = memo(function Sidebar({
 
       {/* Upgrade Banner */}
       {plan === "free" && !collapsed && (
-        <div className="p-4 shrink-0">
+        <div className="p-3 shrink-0">
           <Link href="/upgrade?from=sidebar" prefetch={true} onClick={onNavigate}>
-            <div className="flex flex-col gap-2 rounded-xl bg-gradient-to-br from-[#5ed29c]/15 via-[#5ed29c]/5 to-transparent border border-[#5ed29c]/25 p-4 text-left hover:border-[#5ed29c]/50 transition-colors duration-150">
-              <div className="flex items-center gap-2 text-xs font-bold text-[#5ed29c]">
-                <Sparkles className="h-4 w-4" />
-                <span>Free Tier Account</span>
-              </div>
-              <p className="text-[10px] text-neutral-400 leading-normal">
-                Upgrade to unlock infinite AI queries & resume tailors.
+            <div className="flex flex-col gap-1.5 rounded-xl bg-[#0f1815] border border-white/[0.08] p-3.5 text-left hover:border-[#5ed29c]/40 transition-colors duration-150">
+              <p className="text-xs font-semibold text-white">Upgrade to Pro</p>
+              <p className="text-[11px] text-neutral-400 leading-snug">
+                Unlimited analyses, tailoring, and higher limits.
               </p>
-              <div className="text-[11px] font-bold text-white mt-1 flex items-center gap-1">
-                Go Premium <ArrowRight className="h-3 w-3" />
+              <div className="text-xs font-medium text-[#5ed29c] mt-1 flex items-center gap-1">
+                View plans <ArrowRight className="h-3 w-3" />
               </div>
             </div>
           </Link>

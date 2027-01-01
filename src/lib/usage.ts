@@ -2,6 +2,7 @@ import "server-only";
 import { auth } from "@clerk/nextjs/server";
 import { getUuidFromClerkId } from "@/lib/clerk";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
+import { checkRateLimit } from "@/lib/ratelimit";
 import type { AnalysisType, Plan, UsageCheck } from "@/types";
 import { FREE_LIMIT_PER_TOOL } from "@/lib/constants";
 
@@ -38,7 +39,7 @@ export function invalidatePlanCache(userUuid?: string): void {
 
 /**
  * Server-side source of truth for whether a user can use a tool.
- * Runs plan + usage queries in parallel and accepts an optional pre-verified UUID.
+ * Enforces both plan quotas and burst/hourly fair-use rate limits.
  */
 export async function canUseTool(
   tool: AnalysisType,
@@ -63,10 +64,24 @@ export async function canUseTool(
   const cachedPlan = getCachedPlan(derivedUuid);
 
   if (cachedPlan && cachedPlan !== "free") {
+    const rl = await checkRateLimit(derivedUuid, cachedPlan, "ai");
+    if (!rl.allowed) {
+      return {
+        allowed: false,
+        used: 0,
+        monthly_limit: 1000000,
+        plan: cachedPlan,
+        reason: rl.reason,
+      };
+    }
     return { allowed: true, used: 0, monthly_limit: 1000000, plan: cachedPlan };
   }
 
-  // Run plan + usage count in parallel (1 round-trip instead of 2 sequential)
+  const monthStart = new Date();
+  monthStart.setUTCDate(1);
+  monthStart.setUTCHours(0, 0, 0, 0);
+
+  // Run plan + monthly usage count in parallel (1 round-trip instead of 2 sequential)
   const [profileRes, usageRes] = await Promise.all([
     cachedPlan
       ? Promise.resolve({ data: { plan: cachedPlan, current_period_end: null } })
@@ -79,7 +94,8 @@ export async function canUseTool(
       .from("usage_events")
       .select("id", { count: "exact", head: true })
       .eq("user_id", derivedUuid)
-      .eq("tool", tool),
+      .eq("tool", tool)
+      .gte("created_at", monthStart.toISOString()),
   ]);
 
   const plan = effectivePlan(
@@ -87,6 +103,18 @@ export async function canUseTool(
     profileRes.data?.current_period_end || null
   );
   setCachedPlan(derivedUuid, plan);
+
+  // Fair-use burst protection across all tiers (protects shared AI quota)
+  const rl = await checkRateLimit(derivedUuid, plan, "ai");
+  if (!rl.allowed) {
+    return {
+      allowed: false,
+      used: usageRes.count || 0,
+      monthly_limit: plan === "free" ? FREE_LIMIT_PER_TOOL : 1000000,
+      plan,
+      reason: rl.reason,
+    };
+  }
 
   if (plan !== "free") {
     return { allowed: true, used: 0, monthly_limit: 1000000, plan };
@@ -137,4 +165,26 @@ export function effectivePlan(
     return "pro";
   }
   return "free";
+}
+
+/**
+ * Lightweight cached plan lookup for rate-limiting non-quota endpoints (e.g. audio transcription).
+ */
+export async function getEffectivePlanForUser(userUuid: string): Promise<Plan> {
+  const cached = getCachedPlan(userUuid);
+  if (cached) return cached;
+
+  const supabase = createSupabaseAdminClient();
+  const { data } = await supabase
+    .from("profiles")
+    .select("plan, current_period_end")
+    .eq("id", userUuid)
+    .maybeSingle();
+
+  const plan = effectivePlan(
+    (data?.plan as Plan) || "free",
+    data?.current_period_end || null
+  );
+  setCachedPlan(userUuid, plan);
+  return plan;
 }

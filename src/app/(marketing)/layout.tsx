@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "CareerOS — Free AI Career Intelligence Platform",
+  title: "Proxima — Career Intelligence Workspace",
   description:
-    "An elite, 100% free AI-driven career optimization assistant. Map skill cavities, upload PDF resumes, and consult your interactive AI Coach instantly.",
+    "Optimize resumes, match roles, practice interviews, polish LinkedIn, and manage applications in Orbit Pipeline — all in one fast workspace.",
   openGraph: {
-    title: "CareerOS — Free AI Career Intelligence Platform",
+    title: "Proxima — Career Intelligence Workspace",
     description:
-      "An elite, 100% free AI-driven career optimization assistant. Map skill cavities, upload PDF resumes, and consult your interactive AI Coach instantly.",
+      "Optimize resumes, match roles, practice interviews, polish LinkedIn, and manage applications in Orbit Pipeline — all in one fast workspace.",
     type: "website",
   },
 };

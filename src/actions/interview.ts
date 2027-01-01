@@ -9,8 +9,10 @@ import {
   transcribeAudioWithGemini,
   AIError,
 } from "@/lib/ai/gemini";
-import { canUseTool, recordUsage } from "@/lib/usage";
+import { canUseTool, recordUsage, getEffectivePlanForUser } from "@/lib/usage";
+import { checkRateLimit } from "@/lib/ratelimit";
 import { track, AnalyticsEvents } from "@/lib/analytics";
+import { hashInput } from "@/lib/utils";
 import type { Json } from "@/types/database";
 import type {
   SpeechAnalysisParsed,
@@ -125,12 +127,26 @@ export async function simulateSystemDesignAction(
   }
 
   try {
+    const inputHash = await hashInput("system_design", topologyJson, String(loadQps));
+    const { data: cached } = await supabase
+      .from("analyses")
+      .select("result")
+      .eq("user_id", derivedUuid)
+      .eq("type", "interview_prep")
+      .eq("input_hash", inputHash)
+      .maybeSingle();
+
+    if (cached?.result) {
+      return { success: true, result: cached.result as unknown as SystemDesignSimulationParsed };
+    }
+
     const result = await runSystemDesignSimulation(topologyJson, loadQps);
 
     await Promise.all([
       supabase.from("analyses").insert({
         user_id: derivedUuid,
         type: "interview_prep",
+        input_hash: inputHash,
         result: result as unknown as Json,
         job_description: `System Design Simulator: ${loadQps} QPS`,
       }),
@@ -181,6 +197,19 @@ export async function generateResumeQuestionsAction(
   }
 
   try {
+    const inputHash = await hashInput("cv_quest", resume.raw_text);
+    const { data: cached } = await supabase
+      .from("analyses")
+      .select("result")
+      .eq("user_id", derivedUuid)
+      .eq("type", "interview_prep")
+      .eq("input_hash", inputHash)
+      .maybeSingle();
+
+    if (cached?.result) {
+      return { success: true, result: cached.result as unknown as CVQuestResumeQuestionsParsed };
+    }
+
     const result = await runCVQuestResumeQuestions(resume.raw_text);
 
     await Promise.all([
@@ -188,6 +217,7 @@ export async function generateResumeQuestionsAction(
         user_id: derivedUuid,
         resume_id: resumeId,
         type: "interview_prep",
+        input_hash: inputHash,
         result: result as unknown as Json,
         job_description: "Resume Technical Question Generator (CVQuest)",
       }),
@@ -216,6 +246,13 @@ export async function transcribeAudioAction(
 > {
   const { userId } = await auth();
   if (!userId) return { success: false, error: "Not authenticated." };
+  const derivedUuid = getUuidFromClerkId(userId);
+
+  const plan = await getEffectivePlanForUser(derivedUuid);
+  const rl = await checkRateLimit(derivedUuid, plan, "audio");
+  if (!rl.allowed) {
+    return { success: false, error: rl.reason || "Too many audio requests. Please wait a moment." };
+  }
 
   try {
     const cleanBase64 = audioBase64.includes(",") ? audioBase64.split(",")[1] : audioBase64;

@@ -18,7 +18,6 @@ import {
   CheckCircle2,
   Search,
   Download,
-  Sparkles,
   Activity,
   Kanban,
   ListTodo,
@@ -388,7 +387,7 @@ export default function TrackerPage() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.setAttribute("href", url);
-    link.setAttribute("download", `jobsync_export_${new Date().toISOString().split("T")[0]}.csv`);
+    link.setAttribute("download", `proxima_orbit_${new Date().toISOString().split("T")[0]}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -481,24 +480,23 @@ export default function TrackerPage() {
   return (
     <div className="animate-fade-in text-foreground space-y-6">
       {/* Page Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between border-b border-white/[0.06] pb-5">
         <div>
-          <h1 className="text-xl font-bold text-gradient flex items-center gap-2">
-            <Sparkles className="h-5 w-5 text-primary" />
-            JobSync Assistant
+          <h1 className="text-2xl font-bold tracking-[-0.02em] text-white font-display">
+            Orbit Pipeline
           </h1>
-          <p className="text-sm text-muted-foreground">
-            Visualize metric trends, track Kanban cards, schedule check-lists, and export application logs.
+          <p className="mt-1 text-sm text-neutral-400">
+            Track stages, manage follow-up tasks, organize hiring contacts, and export CSV logs.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Button size="sm" variant="outline" onClick={handleExportCsv}>
+        <div className="flex items-center gap-2 shrink-0">
+          <Button size="sm" variant="outline" className="border-white/[0.12] bg-white/[0.02] hover:bg-white/[0.06] whitespace-nowrap" onClick={handleExportCsv}>
             <Download className="h-4 w-4 mr-1.5" />
             Export CSV
           </Button>
           <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
             <DialogTrigger asChild>
-              <Button size="sm">
+              <Button size="sm" className="bg-[#5ed29c] hover:bg-[#4cb886] text-[#070b0a] font-semibold whitespace-nowrap">
                 <Plus className="h-4 w-4 mr-1.5" />
                 Add Application
               </Button>
@@ -582,50 +580,50 @@ export default function TrackerPage() {
           <TabsContent value="dashboard" className="space-y-6 animate-fade-in outline-none">
             {/* KPI Cards */}
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <Card className="glass">
+              <Card className="border border-white/[0.08] bg-[#0c1311]">
                 <CardContent className="p-4 flex items-center justify-between">
                   <div className="space-y-1">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Applications</p>
-                    <p className="text-3xl font-extrabold text-foreground">{totalApps}</p>
+                    <p className="text-xs font-medium text-neutral-400">Applications</p>
+                    <p className="font-mono text-2xl font-semibold text-white tabular-nums">{totalApps}</p>
                   </div>
-                  <div className="h-10 w-10 bg-blue-500/10 rounded-lg flex items-center justify-center text-blue-400">
-                    <Clipboard className="h-5 w-5" />
+                  <div className="h-10 w-10 bg-sky-500/10 border border-sky-500/15 rounded-lg flex items-center justify-center text-sky-400">
+                    <Clipboard className="h-4.5 w-4.5" />
                   </div>
                 </CardContent>
               </Card>
 
-              <Card className="glass">
+              <Card className="border border-white/[0.08] bg-[#0c1311]">
                 <CardContent className="p-4 flex items-center justify-between">
                   <div className="space-y-1">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Success Rate</p>
-                    <p className="text-3xl font-extrabold text-foreground">{successRate}%</p>
+                    <p className="text-xs font-medium text-neutral-400">Progress rate</p>
+                    <p className="font-mono text-2xl font-semibold text-white tabular-nums">{successRate}%</p>
                   </div>
-                  <div className="h-10 w-10 bg-emerald-500/10 rounded-lg flex items-center justify-center text-emerald-400">
-                    <TrendingUp className="h-5 w-5" />
+                  <div className="h-10 w-10 bg-[#5ed29c]/10 border border-[#5ed29c]/15 rounded-lg flex items-center justify-center text-[#5ed29c]">
+                    <TrendingUp className="h-4.5 w-4.5" />
                   </div>
                 </CardContent>
               </Card>
 
-              <Card className="glass">
+              <Card className="border border-white/[0.08] bg-[#0c1311]">
                 <CardContent className="p-4 flex items-center justify-between">
                   <div className="space-y-1">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Active Interviews</p>
-                    <p className="text-3xl font-extrabold text-foreground">{interviewsCount}</p>
+                    <p className="text-xs font-medium text-neutral-400">Active interviews</p>
+                    <p className="font-mono text-2xl font-semibold text-white tabular-nums">{interviewsCount}</p>
                   </div>
-                  <div className="h-10 w-10 bg-violet-500/10 rounded-lg flex items-center justify-center text-violet-400">
-                    <Clock className="h-5 w-5" />
+                  <div className="h-10 w-10 bg-indigo-500/10 border border-indigo-500/15 rounded-lg flex items-center justify-center text-indigo-400">
+                    <Clock className="h-4.5 w-4.5" />
                   </div>
                 </CardContent>
               </Card>
 
-              <Card className="glass">
+              <Card className="border border-white/[0.08] bg-[#0c1311]">
                 <CardContent className="p-4 flex items-center justify-between">
                   <div className="space-y-1">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Offers Received</p>
-                    <p className="text-3xl font-extrabold text-foreground">{offersCount}</p>
+                    <p className="text-xs font-medium text-neutral-400">Offers received</p>
+                    <p className="font-mono text-2xl font-semibold text-white tabular-nums">{offersCount}</p>
                   </div>
-                  <div className="h-10 w-10 bg-amber-500/10 rounded-lg flex items-center justify-center text-amber-400">
-                    <CheckCircle2 className="h-5 w-5" />
+                  <div className="h-10 w-10 bg-amber-500/10 border border-amber-500/15 rounded-lg flex items-center justify-center text-amber-400">
+                    <CheckCircle2 className="h-4.5 w-4.5" />
                   </div>
                 </CardContent>
               </Card>

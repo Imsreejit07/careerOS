@@ -3,8 +3,8 @@
 import * as React from "react";
 
 /**
- * Minimal theme provider. CareerOS is dark-mode-first, but we expose a
- * 'light' class toggle so users can switch if desired. Persists to localStorage.
+ * Minimal theme provider. Proxima is dark-mode-first, with a
+ * 'light' class toggle persisted to localStorage.
  */
 type Theme = "dark" | "light";
 interface ThemeCtx {
@@ -18,7 +18,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = React.useState<Theme>("dark");
 
   React.useEffect(() => {
-    const stored = (localStorage.getItem("careeros-theme") as Theme | null) || "dark";
+    const stored =
+      ((localStorage.getItem("proxima-theme") ||
+        localStorage.getItem("careeros-theme")) as Theme | null) || "dark";
     setThemeState(stored);
   }, []);
 
@@ -30,7 +32,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   const setTheme = React.useCallback((t: Theme) => {
     setThemeState(t);
-    localStorage.setItem("careeros-theme", t);
+    localStorage.setItem("proxima-theme", t);
   }, []);
   const toggle = React.useCallback(
     () => setTheme(theme === "dark" ? "light" : "dark"),

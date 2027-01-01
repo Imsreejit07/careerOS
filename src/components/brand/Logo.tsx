@@ -8,79 +8,89 @@ interface LogoProps {
   iconOnly?: boolean;
 }
 
-export function Logo({ className = "", iconClassName = "h-8 w-8", iconOnly = false }: LogoProps) {
+/**
+ * Proxima abstract geometric mark (no letters or typography inside the icon).
+ * Two sweeping orbital arcs intersect around a crisp star beacon.
+ */
+export function Logo({ className = "", iconClassName = "h-7 w-7", iconOnly = false }: LogoProps) {
   return (
-    <div className={`flex items-center gap-2.5 select-none ${className}`}>
-      {/* Precision Vector Reconstructed CareerOS Logo */}
+    <div className={`inline-flex items-center gap-2.5 select-none shrink-0 ${className}`}>
       <svg
-        viewBox="0 0 200 200"
+        viewBox="0 0 64 64"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className={iconClassName}
+        className={`shrink-0 ${iconClassName}`}
+        aria-hidden="true"
       >
-        {/* Core Diamond Ribbon Structure */}
-        {/* Background glow shadow inside SVG */}
         <defs>
-          <linearGradient id="greenGrad" x1="40" y1="40" x2="160" y2="160" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#5ed29c" />
-            <stop offset="100%" stopColor="#2e855c" />
+          <linearGradient id="proxima-plate-grad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#12201b" />
+            <stop offset="100%" stopColor="#080d0b" />
           </linearGradient>
-          <linearGradient id="silverGrad" x1="40" y1="160" x2="160" y2="40" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.9" />
-            <stop offset="50%" stopColor="#a3a3a3" />
-            <stop offset="100%" stopColor="#ffffff" stopOpacity="0.4" />
+          <linearGradient id="proxima-arc-grad" x1="10" y1="52" x2="54" y2="12" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#267a56" stopOpacity="0.45" />
+            <stop offset="55%" stopColor="#5ed29c" />
+            <stop offset="100%" stopColor="#d8f9e9" />
           </linearGradient>
-          <filter id="glow" x="-10%" y="-10%" width="120%" height="120%">
-            <feGaussianBlur stdDeviation="6" result="blur" />
-            <feComposite in="SourceGraphic" in2="blur" operator="over" />
-          </filter>
+          <linearGradient id="proxima-core-grad" x1="24" y1="18" x2="42" y2="46" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#ffffff" />
+            <stop offset="55%" stopColor="#9cf0c8" />
+            <stop offset="100%" stopColor="#5ed29c" />
+          </linearGradient>
         </defs>
 
-        {/* Silver Ribbon - Left and Bottom section */}
-        <path
-          d="M 50 100 L 100 150 L 70 180 L 20 130 Z"
-          fill="url(#silverGrad)"
-          opacity="0.9"
-        />
-        <path
-          d="M 50 100 L 100 50 L 130 80 L 100 110 L 85 95 L 100 80 L 80 60 L 50 90 Z"
-          fill="url(#silverGrad)"
-        />
-
-        {/* Green Ribbon - Top and Right section */}
-        <path
-          d="M 100 50 L 150 100 L 120 130 L 100 110 L 115 95 L 130 110 L 150 90 L 100 40 Z"
-          fill="url(#greenGrad)"
-        />
-        <path
-          d="M 100 150 L 150 100 L 180 130 L 130 180 Z"
-          fill="url(#greenGrad)"
+        {/* Subtle obsidian frame */}
+        <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#proxima-plate-grad)" />
+        <rect
+          x="2.5"
+          y="2.5"
+          width="59"
+          height="59"
+          rx="15.5"
+          stroke="rgba(255,255,255,0.12)"
+          strokeWidth="1"
         />
 
-        {/* Overlapping joint highlights */}
-        <path
-          d="M 100 50 L 80 70 L 100 90 L 120 70 Z"
-          fill="url(#greenGrad)"
-          opacity="0.85"
-        />
-        <path
-          d="M 100 150 L 120 130 L 100 110 L 80 130 Z"
-          fill="url(#greenGrad)"
+        {/* Back orbital ring */}
+        <ellipse
+          cx="32"
+          cy="32"
+          rx="21"
+          ry="9.5"
+          transform="rotate(-32 32 32)"
+          stroke="rgba(255,255,255,0.2)"
+          strokeWidth="1.75"
         />
 
-        {/* Signature Green Dot Node on the right */}
-        <circle
-          cx="155"
-          cy="100"
-          r="16"
-          fill="#5ed29c"
-          filter="url(#glow)"
+        {/* Primary trajectory arc */}
+        <path
+          d="M14.5 41.5C19.5 47.8 31.2 46.2 41.5 38.2C51.2 30.6 54.4 20.4 49.5 14.5"
+          stroke="url(#proxima-arc-grad)"
+          strokeWidth="2.8"
+          strokeLinecap="round"
         />
+
+        {/* Secondary counter-orbit arc */}
+        <path
+          d="M46 43.2C39.8 47.2 27.6 44.2 19.8 35.8C13.6 29.1 12.2 21.4 16.2 16.8"
+          stroke="rgba(255,255,255,0.55)"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+        />
+
+        {/* Abstract four-point diamond beacon (no letterforms) */}
+        <path
+          d="M32 16L36.2 27.8L48 32L36.2 36.2L32 48L27.8 36.2L16 32L27.8 27.8L32 16Z"
+          fill="url(#proxima-core-grad)"
+        />
+
+        {/* Companion orbital node */}
+        <circle cx="48.5" cy="15.5" r="3" fill="#5ed29c" />
       </svg>
 
       {!iconOnly && (
-        <span className="font-display text-xl font-bold tracking-tight text-white flex items-center">
-          Career<span className="text-[#5ed29c] font-semibold">OS</span>
+        <span className="font-display text-[1.125rem] font-semibold tracking-[-0.02em] text-white whitespace-nowrap shrink-0">
+          Proxima
         </span>
       )}
     </div>

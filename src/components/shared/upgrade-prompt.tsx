@@ -17,13 +17,13 @@ interface UpgradePromptProps {
 }
 
 /**
- * The recurring "Unlock Unlimited CareerOS" conversion surface.
+ * Recurring "Unlock Proxima Pro" conversion surface.
  * Appears after analyses, in dashboard, and on hitting limits.
  */
 export function UpgradePrompt({
   variant = "card",
-  title = "Unlock Unlimited CareerOS",
-  description = "Unlimited analyses, resume tailoring, cover letters, interview prep, and full analytics — forever.",
+  title = "Upgrade to Proxima Pro",
+  description = "Unlimited analyses, tailored resumes, cover letters, interview prep, and Orbit Pipeline tracking.",
   className,
   trigger,
 }: UpgradePromptProps) {

@@ -6,11 +6,11 @@ const emailWrapper = (contentHtml: string) => `
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CareerOS</title>
+  <title>Proxima</title>
   <style>
     body {
-      font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background-color: #0b100e;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: #070b0a;
       color: #d1d5db;
       padding: 40px 20px;
       margin: 0;
@@ -18,16 +18,15 @@ const emailWrapper = (contentHtml: string) => `
     .container {
       max-width: 560px;
       margin: 0 auto;
-      background-color: rgba(255, 255, 255, 0.01);
+      background-color: #0c1311;
       border: 1px solid #1a2522;
       border-radius: 16px;
       padding: 32px;
-      box-shadow: 0 4px 30px rgba(0, 0, 0, 0.4);
     }
     .title {
       color: #ffffff;
-      font-size: 24px;
-      font-weight: bold;
+      font-size: 22px;
+      font-weight: 600;
       margin: 0 0 16px 0;
     }
     .text {
@@ -37,17 +36,17 @@ const emailWrapper = (contentHtml: string) => `
       margin: 0 0 20px 0;
     }
     .code-container {
-      background-color: rgba(94, 210, 156, 0.05);
-      border: 1px dashed rgba(94, 210, 156, 0.2);
-      border-radius: 8px;
+      background-color: rgba(94, 210, 156, 0.06);
+      border: 1px solid rgba(94, 210, 156, 0.25);
+      border-radius: 10px;
       padding: 16px;
       text-align: center;
       margin: 24px 0;
     }
     .code-text {
-      font-size: 32px;
-      font-weight: bold;
-      letter-spacing: 4px;
+      font-size: 30px;
+      font-weight: 600;
+      letter-spacing: 5px;
       color: ${BRAND_COLOR};
       margin: 0;
     }
@@ -55,17 +54,16 @@ const emailWrapper = (contentHtml: string) => `
       display: inline-block;
       background-color: ${BRAND_COLOR};
       color: #070b0a;
-      font-weight: bold;
+      font-weight: 600;
       font-size: 13px;
       text-decoration: none;
       border-radius: 8px;
       padding: 12px 24px;
       margin: 12px 0 24px 0;
-      text-align: center;
     }
     .footer {
       font-size: 11px;
-      color: #525252;
+      color: #6b7280;
       text-align: center;
       margin-top: 32px;
       border-top: 1px solid #1a2522;
@@ -84,7 +82,7 @@ const emailWrapper = (contentHtml: string) => `
   <div class="container">
     ${contentHtml}
     <div class="footer">
-      CareerOS © 2026 · AI-Powered Candidate Optimization Systems
+      Proxima © ${new Date().getFullYear()} · Career Intelligence Workspace
     </div>
   </div>
 </body>
@@ -92,58 +90,56 @@ const emailWrapper = (contentHtml: string) => `
 `;
 
 export function getWelcomeEmailHtml(fullName: string): string {
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
   return emailWrapper(`
-    <h1 class="title">Welcome to CareerOS</h1>
+    <h1 class="title">Welcome to Proxima</h1>
     <p class="text">Hi ${fullName},</p>
     <p class="text">
-      We are thrilled to welcome you to CareerOS! You have unlocked your workspace console, placing premium career-matching architectures and automated diagnostic simulations at your command.
-    </p>
-    <p class="text">
-      Here are the core features waiting in your dashboard:
+      Your Proxima workspace is ready. Here is what you can jump into right away:
     </p>
     <ul class="text">
-      <li><strong>Resume Analyzer:</strong> Score your ATS readiness in real time.</li>
-      <li><strong>Job Match Engine:</strong> Instantly map your profile alignment for open listings.</li>
-      <li><strong>LinkedIn Optimizer:</strong> Calibrate and polish your professional footprint.</li>
-      <li><strong>Application Tracker:</strong> Visualize and organize your pipelines seamlessly.</li>
+      <li><strong>Resume Analyzer:</strong> Check ATS compatibility and improve bullet points.</li>
+      <li><strong>Job Match:</strong> Compare your profile directly against target roles.</li>
+      <li><strong>Interview Prep:</strong> Practice spoken answers, coding challenges, and system design.</li>
+      <li><strong>Orbit Pipeline:</strong> Track every application, task, and hiring contact in one place.</li>
     </ul>
     <div style="text-align: center;">
-      <a href="http://localhost:3000/dashboard" class="button">
-        Enter Your Console Workspace
+      <a href="${appUrl}/dashboard" class="button">
+        Open Workspace
       </a>
     </div>
     <p class="text" style="margin-top: 24px;">
-      If you have any questions, our support logs are always open. Let's land that dream offer faster.
+      Good luck with your search.
     </p>
   `);
 }
 
 export function getVerificationEmailHtml(code: string): string {
   return emailWrapper(`
-    <h1 class="title">Verify Your Email Address</h1>
+    <h1 class="title">Verify your email</h1>
     <p class="text">
-      Thank you for initiating your registration with CareerOS. Please enter the following 6-digit verification code to validate your account credentials and initialize your console session.
+      Enter this 6-digit code to finish setting up your Proxima account.
     </p>
     <div class="code-container">
       <h2 class="code-text">${code}</h2>
     </div>
     <p class="text">
-      This verification code is valid for 15 minutes. If you did not request this session initialization, you can safely disregard this transmission.
+      This code expires in 15 minutes. If you didn't request it, you can ignore this email.
     </p>
   `);
 }
 
 export function getResetPasswordEmailHtml(code: string): string {
   return emailWrapper(`
-    <h1 class="title">Reset Your Password</h1>
+    <h1 class="title">Reset your password</h1>
     <p class="text">
-      A credentials reset request was initiated for your CareerOS account. Enter the 6-digit verification code below to authorize the password configuration.
+      Enter this 6-digit code to reset your Proxima password.
     </p>
     <div class="code-container">
       <h2 class="code-text">${code}</h2>
     </div>
     <p class="text">
-      This code is valid for 10 minutes. If you did not initiate a password reset, please secure your credentials console immediately.
+      This code expires in 10 minutes. If you didn't request a reset, you can safely ignore this message.
     </p>
   `);
 }

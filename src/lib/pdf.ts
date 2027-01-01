@@ -20,8 +20,6 @@ async function extractTextWithOcrSpace(buffer: Buffer): Promise<string> {
   
   const blob = new Blob([new Uint8Array(buffer)], { type: "application/pdf" });
   body.append("file", blob, "resume.pdf");
-
-  console.log(`[OCR.space] Sending scanned PDF for OCR using key: ${apiKey.slice(0, 4)}...`);
   
   const res = await fetch("https://api.ocr.space/parse/image", {
     method: "POST",
@@ -71,19 +69,14 @@ export async function extractPdfText(buffer: Buffer): Promise<string> {
 
   // Fallback 1: OCR.space free API
   try {
-    console.log("PDF text layer empty/invalid. Triggering OCR.space fallback...");
-    const ocrText = await extractTextWithOcrSpace(buffer);
-    console.log("OCR.space successfully extracted text layer!");
-    return ocrText;
+    return await extractTextWithOcrSpace(buffer);
   } catch (ocrErr) {
-    console.warn("OCR.space failed, falling back to Gemini OCR:", ocrErr);
+    console.warn("OCR.space fallback failed:", ocrErr instanceof Error ? ocrErr.message : "unknown error");
   }
 
   // Fallback 2: Gemini multimodal OCR
   try {
-    console.log("Triggering Gemini OCR fallback...");
-    const ocrText = await extractPdfTextWithGemini(buffer);
-    return ocrText;
+    return await extractPdfTextWithGemini(buffer);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     if (/rate|quota|429/i.test(msg)) {

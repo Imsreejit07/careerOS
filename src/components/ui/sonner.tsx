@@ -2,7 +2,7 @@
 
 import { Toaster as SonnerToaster } from "sonner";
 
-/** Toast container, styled to match CareerOS dark theme. */
+/** Toast container, styled to match Proxima dark theme. */
 export function Toaster() {
   return (
     <SonnerToaster

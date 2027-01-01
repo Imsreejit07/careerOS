@@ -128,7 +128,7 @@ function triggerWelcomeEmailInBackground(userId: string, email: string, fullName
         const html = getWelcomeEmailHtml(fullName);
         sendEmailAsync({
           to: email,
-          subject: "Welcome to CareerOS!",
+          subject: "Welcome to Proxima",
           html,
         });
 

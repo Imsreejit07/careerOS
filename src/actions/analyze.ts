@@ -93,7 +93,6 @@ export async function runAnalysis(args: {
       .maybeSingle();
 
     if (cachedAnalysis) {
-      await recordUsage(args.type, derivedUuid);
       track({
         event: AnalyticsEvents.ANALYSIS_RUN,
         userId: derivedUuid,

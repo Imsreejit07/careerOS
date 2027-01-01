@@ -1,7 +1,7 @@
 // App-wide constants
 
-export const APP_NAME = "CareerOS";
-export const APP_TAGLINE = "Everything you need to land interviews — in one place.";
+export const APP_NAME = "Proxima";
+export const APP_TAGLINE = "Precision tools to optimize your resume, prepare for interviews, and track every offer.";
 
 export const PRICING = {
   proMonthly: 299, // INR / month

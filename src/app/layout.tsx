@@ -1,51 +1,53 @@
 import type { Metadata } from "next";
-import { Inter, Plus_Jakarta_Sans, Instrument_Serif } from "next/font/google";
+import { Plus_Jakarta_Sans, DM_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/providers/theme";
 import { PostHogProvider } from "@/providers/posthog";
 import { Toaster } from "@/components/ui/sonner";
 import { ClerkProvider } from "@clerk/nextjs";
 
-const inter = Inter({
-  subsets: ["latin"],
-  variable: "--font-sans",
-  display: "swap",
-});
-
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
+  weight: ["500", "600", "700", "800"],
   variable: "--font-display",
   display: "swap",
 });
 
-const instrumentSerif = Instrument_Serif({
+const dmSans = DM_Sans({
   subsets: ["latin"],
-  weight: "400",
-  style: ["normal", "italic"],
-  variable: "--font-serif",
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-sans",
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-mono",
   display: "swap",
 });
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"),
   title: {
-    default: "CareerOS — Land interviews faster",
-    template: "%s · CareerOS",
+    default: "Proxima — Career Intelligence Workspace",
+    template: "%s · Proxima",
   },
   description:
-    "AI-powered career OS. Resume scoring, job match, tailored resumes, cover letters, and interview prep — in one dashboard.",
+    "Proxima brings resume scoring, job matching, tailored cover letters, interview simulation, and Orbit Pipeline tracking into one fast workspace.",
   keywords: [
+    "Proxima",
     "resume analyzer",
     "ATS checker",
     "cover letter generator",
     "interview prep",
     "job match",
-    "career AI",
+    "application tracker",
   ],
   openGraph: {
-    title: "CareerOS — Land interviews faster",
+    title: "Proxima — Career Intelligence Workspace",
     description:
-      "AI resume scoring, job matching, tailored resumes, cover letters, and interview prep in one place.",
+      "Resume scoring, job matching, tailored cover letters, interview prep, and pipeline tracking in one workspace.",
     type: "website",
   },
 };
@@ -57,7 +59,9 @@ export default function RootLayout({
 }) {
   const content = (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${inter.variable} ${plusJakartaSans.variable} ${instrumentSerif.variable} font-sans`}>
+      <body
+        className={`${dmSans.variable} ${plusJakartaSans.variable} ${jetbrainsMono.variable} font-sans`}
+      >
         <ThemeProvider>
           <PostHogProvider>
             {children}
