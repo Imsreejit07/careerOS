@@ -10,9 +10,9 @@ export interface RateLimitResult {
 type Tier = "free" | "pro" | "lifetime";
 
 const LIMITS: Record<Tier, { perMinute: number; perHour: number }> = {
-  free: { perMinute: 6, perHour: 40 },
-  pro: { perMinute: 20, perHour: 200 },
-  lifetime: { perMinute: 20, perHour: 200 },
+  free: { perMinute: 12, perHour: 60 },
+  pro: { perMinute: 30, perHour: 300 },
+  lifetime: { perMinute: 30, perHour: 300 },
 };
 
 const MAX_BUCKETS = 10_000;
@@ -142,7 +142,7 @@ export async function checkRateLimit(
           allowed: false,
           remaining: 0,
           resetInSec: minRes.resetInSec,
-          reason: `Too many requests. Please wait ${minRes.resetInSec}s and try again.`,
+          reason: "Too many requests at once. Please pause a moment and try again.",
         };
       }
       if (!hrRes.allowed) {
@@ -150,7 +150,7 @@ export async function checkRateLimit(
           allowed: false,
           remaining: 0,
           resetInSec: hrRes.resetInSec,
-          reason: `Hourly fair-use limit reached. Try again in ${Math.ceil(hrRes.resetInSec / 60)} min.`,
+          reason: "Hourly fair-use limit reached. Please try again shortly.",
         };
       }
       return {
@@ -169,7 +169,7 @@ export async function checkRateLimit(
       allowed: false,
       remaining: 0,
       resetInSec: minCheck.resetInSec,
-      reason: `Too many requests. Please wait ${minCheck.resetInSec}s and try again.`,
+      reason: "Too many requests at once. Please pause a moment and try again.",
     };
   }
 
@@ -179,7 +179,7 @@ export async function checkRateLimit(
       allowed: false,
       remaining: 0,
       resetInSec: hrCheck.resetInSec,
-      reason: `Hourly fair-use limit reached. Try again in ${Math.ceil(hrCheck.resetInSec / 60)} min.`,
+      reason: "Hourly fair-use limit reached. Please try again shortly.",
     };
   }
 

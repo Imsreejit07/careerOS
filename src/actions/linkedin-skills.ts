@@ -232,9 +232,11 @@ export async function writeLinkedInPostAction(args: {
   You must draft the post following the selected formula code (${args.formulaCode}) and populate the template with real details, numbers, and vulnerable lessons.
   Do not invent facts. Instead, extrapolate realistic numbers matching the context.
   
-  Respond with a single JSON object containing:
-  - "postText": The drafted post.
-  - "analysis": A brief description of which formula constraints were followed.
+  Respond with a single valid JSON object (no markdown, no code fences) with this exact shape:
+  {
+    "postText": string,
+    "analysis": string
+  }
   `;
 
   const user = `Topic: "${args.topic}"
@@ -280,7 +282,13 @@ export async function extractHookFormulaAction(
   - "whyItWorks": The psychological triggers this post exploits.
   - "exampleUse": A brief sentence showing how this skeleton could be populated with a different topic.
 
-  Output ONLY a single valid JSON object.
+  Output ONLY a single valid JSON object (no markdown, no code fences) with this exact shape:
+  {
+    "formulaName": string,
+    "skeleton": string,
+    "whyItWorks": string,
+    "exampleUse": string
+  }
   `;
 
   const user = `Here is the post to extract the hook from:
@@ -330,7 +338,19 @@ export async function generateWeeklyContentPlannerAction(args: {
   - "draftPrompt": Actionable steps or writing prompt to give the user.
   - "suggestedTime": Suggested posting time based on timezone statistics.
   
-  Output ONLY a single valid JSON object matching the schema.
+  Output ONLY a single valid JSON object (no markdown, no code fences) with this EXACT top-level "plan" array of 7 items:
+  {
+    "plan": [
+      {
+        "dayNumber": number,
+        "topic": string,
+        "format": "PDF Carousel" | "Text-only" | "Multi-image" | "Native Video" | "Poll",
+        "hookFormula": string,
+        "draftPrompt": string,
+        "suggestedTime": string
+      }
+    ]
+  }
   `;
 
   const user = `Role: "${args.role}"
@@ -376,9 +396,11 @@ export async function generateEngagementCommentAction(args: {
   3. Keep the tone natural, professional, and helpful.
   4. Max 350 characters.
 
-  Adhere strictly to these parameters. Output a single JSON object containing:
-  - "commentText": The suggested reply draft.
-  - "reasoning": Why this reply builds engagement.
+  Output ONLY a single valid JSON object (no markdown, no code fences) with this exact shape:
+  {
+    "commentText": string,
+    "reasoning": string
+  }
   `;
 
   const user = `

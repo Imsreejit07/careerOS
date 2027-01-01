@@ -50,9 +50,62 @@ export class AIError extends Error {
   }
 }
 
-const MODEL_FLASH = "gemini-2.5-flash";
-const MODEL_FLASH_LITE = "gemini-2.5-flash-lite";
-const GROQ_MODEL = "llama-3.3-70b-versatile";
+// Separate model families each carry independent Gemini free-tier quota buckets.
+// Verified live on this API key (200 OK).
+const TEXT_MODELS = [
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite",
+  "gemini-2.5-flash-lite",
+  "gemini-3.8-flash",
+  "gemini-2.5-flash",
+];
+
+const QUALITY_AND_MEDIA_MODELS = [
+  "gemini-3.8-flash",
+  "gemini-2.5-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite",
+  "gemini-2.5-flash-lite",
+];
+
+// Verified live on configured Groq keys (200 OK with strict JSON mode).
+const GROQ_MODELS = [
+  "openai/gpt-oss-120b",
+  "qwen/qwen3.8-27b",
+  "openai/gpt-oss-20b",
+];
+const GROQ_WHISPER_MODELS = ["whisper-large-v3-turbo", "whisper-large-v3"];
+const CEREBRAS_MODEL = "llama-3.3-70b";
+const OPENROUTER_FREE_MODELS = [
+  "google/gemma-4-31b-it:free",
+  "google/gemma-4-26b-a4b-it:free",
+  "z-ai/glm-5.3:free",
+  "nvidia/nemotron-3.5-lightning:free",
+  "nvidia/nemotron-3-ultra-550b-a55b:free",
+];
+
+let groqKeyCursor = 0;
+
+function getGroqApiKeys(): string[] {
+  const raw: string[] = [];
+  if (process.env.GROQ_API_KEY?.trim()) raw.push(process.env.GROQ_API_KEY.trim());
+  if (process.env.GROQ_API_KEY_2?.trim()) raw.push(process.env.GROQ_API_KEY_2.trim());
+  if (process.env.GROQ_API_KEYS?.trim()) {
+    for (const part of process.env.GROQ_API_KEYS.split(",")) {
+      const k = part.trim();
+      if (k) raw.push(k);
+    }
+  }
+  return Array.from(new Set(raw));
+}
+
+function getRotatedGroqKeys(): string[] {
+  const keys = getGroqApiKeys();
+  if (keys.length <= 1) return keys;
+  const start = groqKeyCursor % keys.length;
+  groqKeyCursor = (groqKeyCursor + 1) % keys.length;
+  return [...keys.slice(start), ...keys.slice(0, start)];
+}
 
 const clientPool = new Map<string, GoogleGenAI>();
 const modelCooldownUntil = new Map<string, number>();
@@ -85,30 +138,34 @@ function isModelCoolingDown(model: string): boolean {
   return true;
 }
 
-function getCooldownRemainingSec(models: string[]): number {
-  const now = Date.now();
-  let minRemaining = Infinity;
-  for (const m of models) {
-    const until = modelCooldownUntil.get(m);
-    if (until && until > now) {
-      minRemaining = Math.min(minRemaining, Math.ceil((until - now) / 1000));
-    }
+const providerCooldownUntil = new Map<string, number>();
+
+function isBucketCoolingDown(bucketKey: string): boolean {
+  const until = providerCooldownUntil.get(bucketKey);
+  if (!until) return false;
+  if (Date.now() >= until) {
+    providerCooldownUntil.delete(bucketKey);
+    return false;
   }
-  return Number.isFinite(minRemaining) ? Math.max(1, minRemaining) : 30;
+  return true;
+}
+
+function markBucketCooldown(bucketKey: string, ms: number): void {
+  providerCooldownUntil.set(bucketKey, Date.now() + ms);
 }
 
 function parseRetryAfterMs(err: unknown): number {
   const msg = err instanceof Error ? err.message : String(err);
   const secMatch = msg.match(/retry[-_\s]?(?:in|after)?[:\s]*(\d+(?:\.\d+)?)\s*s/i);
   if (secMatch) {
-    return Math.min(120_000, Math.max(10_000, Math.ceil(parseFloat(secMatch[1]) * 1000)));
+    // Keep per-model cooldown tight so we re-probe recovered models quickly
+    return Math.min(20_000, Math.max(6_000, Math.ceil(parseFloat(secMatch[1]) * 1000)));
   }
-  return 45_000;
+  return 12_000;
 }
 
 function markModelCooldown(model: string, err: unknown): void {
-  const cooldownMs = parseRetryAfterMs(err);
-  modelCooldownUntil.set(model, Date.now() + cooldownMs);
+  modelCooldownUntil.set(model, Date.now() + parseRetryAfterMs(err));
 }
 
 function isRateLimitError(err: unknown): boolean {
@@ -118,7 +175,11 @@ function isRateLimitError(err: unknown): boolean {
 
 function isTransientError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);
-  return /fetch|network|econn|500|503|unavailable|timeout/i.test(msg);
+  return /fetch|network|econn|500|503|unavailable|timeout|overloaded/i.test(msg);
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 interface GenerateOptions {
@@ -132,11 +193,12 @@ interface GenerateOptions {
 
 /**
  * Calls candidate Gemini models in priority order, skipping models on cooldown,
- * with bounded jittered retries so traffic spikes never amplify 429 storms.
+ * failing fast on 429s so backup providers can take over immediately.
  */
 async function generateWithFallback(
   options: GenerateOptions,
-  models: string[]
+  models: string[],
+  ignoreCooldowns = false
 ): Promise<GenerateContentResponse> {
   const keys = getApiKeys();
   if (keys.length === 0) {
@@ -144,58 +206,45 @@ async function generateWithFallback(
   }
 
   const client = getPooledClient(keys[0]);
-  const availableModels = models.filter((m) => !isModelCoolingDown(m));
+  const availableModels = ignoreCooldowns
+    ? models
+    : models.filter((m) => !isModelCoolingDown(m));
+
   if (availableModels.length === 0) {
-    const waitSec = getCooldownRemainingSec(models);
-    throw new AIError(
-      `AI capacity is temporarily busy. Please retry in ${waitSec}s.`,
-      "rate_limit",
-      waitSec
-    );
+    throw new AIError("AI providers are momentarily busy. Please try again shortly.", "rate_limit");
   }
 
   let lastErr: unknown = null;
 
   for (const model of availableModels) {
-    let delay = 500;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        return await client.models.generateContent({
-          model,
-          contents: options.contents,
-          config: {
-            systemInstruction: options.systemInstruction,
-            temperature: options.temperature,
-            topP: options.topP,
-            maxOutputTokens: options.maxOutputTokens,
-            responseMimeType: options.responseMimeType,
-          },
-        });
-      } catch (err) {
-        lastErr = err;
-        if (isRateLimitError(err)) {
-          // Put this model on cooldown immediately and fall through to next model
-          markModelCooldown(model, err);
-          break;
-        }
-        if (isTransientError(err) && attempt === 0) {
-          const jitter = Math.random() * 350;
-          await new Promise((resolve) => setTimeout(resolve, delay + jitter));
-          delay = 1200;
-          continue;
-        }
-        break;
+    try {
+      return await client.models.generateContent({
+        model,
+        contents: options.contents,
+        config: {
+          systemInstruction: options.systemInstruction,
+          temperature: options.temperature,
+          topP: options.topP,
+          maxOutputTokens: options.maxOutputTokens,
+          responseMimeType: options.responseMimeType,
+        },
+      });
+    } catch (err) {
+      lastErr = err;
+      if (isRateLimitError(err)) {
+        markModelCooldown(model, err);
+        continue;
       }
+      if (isTransientError(err)) {
+        markModelCooldown(model, err);
+        continue;
+      }
+      continue;
     }
   }
 
   if (isRateLimitError(lastErr)) {
-    const waitSec = getCooldownRemainingSec(models);
-    throw new AIError(
-      `AI rate limit reached. Please retry in ${waitSec}s.`,
-      "rate_limit",
-      waitSec
-    );
+    throw new AIError("AI providers are momentarily busy. Please try again shortly.", "rate_limit");
   }
   if (isTransientError(lastErr)) {
     throw new AIError("Network error contacting the AI service. Please try again.", "network");
@@ -204,46 +253,157 @@ async function generateWithFallback(
   throw new AIError(`AI request failed: ${msg}`, "unknown");
 }
 
-/**
- * Optional zero-cost fallback via Groq REST API (only runs when GROQ_API_KEY is set
- * and Gemini models are rate-limited / cooling down).
- */
-async function callGroqJsonFallback(system: string, user: string): Promise<string | null> {
-  const groqKey = process.env.GROQ_API_KEY?.trim();
-  if (!groqKey) return null;
+interface OpenAiCompatResult {
+  text: string | null;
+  status: number;
+  errorText: string;
+}
 
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 25_000);
-    const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${groqKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: GROQ_MODEL,
+/**
+ * Generic OpenAI-compatible JSON fallback caller (zero dependencies).
+ */
+async function callOpenAiCompatJson(
+  url: string,
+  apiKey: string,
+  model: string,
+  system: string,
+  user: string,
+  forceJsonObject = true
+): Promise<OpenAiCompatResult> {
+  const attempt = async (useJsonFormat: boolean): Promise<OpenAiCompatResult> => {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 20_000);
+      const body: Record<string, unknown> = {
+        model,
         temperature: 0.3,
         max_tokens: 4096,
-        response_format: { type: "json_object" },
         messages: [
           { role: "system", content: system },
           { role: "user", content: user },
         ],
-      }),
-      signal: controller.signal,
-      cache: "no-store",
-    });
-    clearTimeout(timer);
+      };
+      if (useJsonFormat) {
+        body.response_format = { type: "json_object" };
+      }
+      const res = await fetch(url, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+        cache: "no-store",
+      });
+      clearTimeout(timer);
 
-    if (!res.ok) return null;
-    const data = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    };
-    return data?.choices?.[0]?.message?.content?.trim() || null;
-  } catch {
-    return null;
+      if (!res.ok) {
+        const errorText = await res.text().catch(() => "");
+        return { text: null, status: res.status, errorText };
+      }
+      const data = (await res.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      const text = data?.choices?.[0]?.message?.content?.trim() || null;
+      return { text, status: res.status, errorText: "" };
+    } catch (err) {
+      return {
+        text: null,
+        status: 0,
+        errorText: err instanceof Error ? err.message : String(err),
+      };
+    }
+  };
+
+  const first = await attempt(forceJsonObject);
+  // If a provider rejected strict json_object format (HTTP 400), retry once in plain JSON-instructed mode
+  if (!first.text && forceJsonObject && first.status === 400) {
+    return attempt(false);
   }
+  return first;
+}
+
+/**
+ * Multi-provider free fallback chain with per-bucket cooldown tracking:
+ *   1. Groq (rotates across all configured GROQ_API_KEY* keys x 3 live models)
+ *   2. Cerebras (if CEREBRAS_API_KEY is configured)
+ *   3. OpenRouter free models (with smart daily-limit backoff)
+ */
+async function callFreeProviderFallbacks(
+  system: string,
+  user: string,
+  ignoreCooldowns = false
+): Promise<string | null> {
+  const groqKeys = getRotatedGroqKeys();
+  for (let i = 0; i < groqKeys.length; i++) {
+    const groqKey = groqKeys[i];
+    const keyTag = groqKey.slice(-6);
+    for (const model of GROQ_MODELS) {
+      const bucket = `groq:${keyTag}:${model}`;
+      if (!ignoreCooldowns && isBucketCoolingDown(bucket)) continue;
+
+      const res = await callOpenAiCompatJson(
+        "https://api.groq.com/openai/v1/chat/completions",
+        groqKey,
+        model,
+        system,
+        user,
+        true
+      );
+      if (res.text) return res.text;
+      if (res.status === 429 || res.status >= 500 || res.status === 0) {
+        markBucketCooldown(bucket, res.status === 429 ? 12_000 : 8_000);
+      }
+    }
+  }
+
+  const cerebrasKey = process.env.CEREBRAS_API_KEY?.trim();
+  if (cerebrasKey) {
+    const bucket = `cerebras:${CEREBRAS_MODEL}`;
+    if (ignoreCooldowns || !isBucketCoolingDown(bucket)) {
+      const res = await callOpenAiCompatJson(
+        "https://api.cerebras.ai/v1/chat/completions",
+        cerebrasKey,
+        CEREBRAS_MODEL,
+        system,
+        user,
+        true
+      );
+      if (res.text) return res.text;
+      if (res.status === 429 || res.status >= 500 || res.status === 0) {
+        markBucketCooldown(bucket, 12_000);
+      }
+    }
+  }
+
+  const openRouterKey = process.env.OPENROUTER_API_KEY?.trim();
+  const orDailyBucket = "openrouter:daily";
+  if (openRouterKey && (ignoreCooldowns || !isBucketCoolingDown(orDailyBucket))) {
+    for (const model of OPENROUTER_FREE_MODELS) {
+      const bucket = `openrouter:${model}`;
+      if (!ignoreCooldowns && isBucketCoolingDown(bucket)) continue;
+
+      const res = await callOpenAiCompatJson(
+        "https://openrouter.ai/api/v1/chat/completions",
+        openRouterKey,
+        model,
+        system,
+        user,
+        false
+      );
+      if (res.text) return res.text;
+      if (/free-models-per-day/i.test(res.errorText)) {
+        markBucketCooldown(orDailyBucket, 5 * 60_000);
+        break;
+      }
+      if (res.status === 429 || res.status >= 500 || res.status === 0) {
+        markBucketCooldown(bucket, 15_000);
+      }
+    }
+  }
+
+  return null;
 }
 
 /**
@@ -288,11 +448,17 @@ export async function runStructured<T>({
   }
 
   const execution = (async (): Promise<T> => {
-    const models = preferQuality
-      ? [MODEL_FLASH, MODEL_FLASH_LITE]
-      : [MODEL_FLASH_LITE, MODEL_FLASH];
+    const models = preferQuality ? QUALITY_AND_MEDIA_MODELS : TEXT_MODELS;
 
-    const callModel = async (instructionUser: string): Promise<string> => {
+    const callModel = async (
+      instructionUser: string,
+      preferFallback = false
+    ): Promise<string> => {
+      if (preferFallback) {
+        const fb = await callFreeProviderFallbacks(system, instructionUser, false);
+        if (fb) return fb;
+      }
+
       try {
         const result = await generateWithFallback(
           {
@@ -306,17 +472,42 @@ export async function runStructured<T>({
           models
         );
         const text = result.text ?? "";
-        if (!text.trim()) {
-          throw new AIError("The model returned an empty response.", "empty");
-        }
-        return text;
-      } catch (err) {
-        if (err instanceof AIError && (err.code === "rate_limit" || err.code === "no_api_key")) {
-          const groqRaw = await callGroqJsonFallback(system, instructionUser);
-          if (groqRaw) return groqRaw;
-        }
-        throw err;
+        if (text.trim()) return text;
+      } catch {
+        // Fall straight through to free backup providers on ANY Gemini error
       }
+
+      const fallbackRaw = await callFreeProviderFallbacks(system, instructionUser, false);
+      if (fallbackRaw) return fallbackRaw;
+
+      // Silent auto-recovery: brief pause then force-probe freshest backup + top Gemini model once
+      await sleep(1_600);
+      const recoveredFallback = await callFreeProviderFallbacks(system, instructionUser, true);
+      if (recoveredFallback) return recoveredFallback;
+
+      try {
+        const recoveredGemini = await generateWithFallback(
+          {
+            contents: instructionUser,
+            systemInstruction: system,
+            temperature: 0.4,
+            topP: 0.9,
+            maxOutputTokens: 4096,
+            responseMimeType: "application/json",
+          },
+          models.slice(0, 2),
+          true
+        );
+        const text = recoveredGemini.text ?? "";
+        if (text.trim()) return text;
+      } catch {
+        // Handled below with calm timer-free error
+      }
+
+      throw new AIError(
+        "AI providers are momentarily busy. Please try again in a moment.",
+        "rate_limit"
+      );
     };
 
     const raw = await callModel(user);
@@ -335,7 +526,8 @@ export async function runStructured<T>({
 
       try {
         const corrective = `${user}\n\nYour previous response was invalid (${reason}). Output ONLY a valid JSON object matching the exact schema, no extra text.`;
-        const retryRaw = await callModel(corrective);
+        // Route corrective retry through Groq/backup pool first for speed and clean JSON
+        const retryRaw = await callModel(corrective, true);
         const retryJson = JSON.parse(extractJson(retryRaw));
         return schema.parse(retryJson) as T;
       } catch (retryErr) {
@@ -385,7 +577,7 @@ export async function extractPdfTextWithGemini(buffer: Buffer): Promise<string> 
         },
       ],
     },
-    [MODEL_FLASH, MODEL_FLASH_LITE]
+    QUALITY_AND_MEDIA_MODELS
   );
   const text = result.text ?? "";
   if (!text || text.trim().length < 30) {
@@ -394,32 +586,88 @@ export async function extractPdfTextWithGemini(buffer: Buffer): Promise<string> 
   return text;
 }
 
+async function transcribeAudioWithGroq(buffer: Buffer, mimeType: string): Promise<string | null> {
+  const groqKeys = getRotatedGroqKeys();
+  if (groqKeys.length === 0) return null;
+
+  const cleanMime = mimeType.split(";")[0].trim() || "audio/webm";
+  const ext = cleanMime.includes("wav")
+    ? "wav"
+    : cleanMime.includes("mp4") || cleanMime.includes("m4a")
+      ? "m4a"
+      : cleanMime.includes("mpeg") || cleanMime.includes("mp3")
+        ? "mp3"
+        : cleanMime.includes("ogg")
+          ? "ogg"
+          : "webm";
+
+  for (const groqKey of groqKeys) {
+    for (const model of GROQ_WHISPER_MODELS) {
+      try {
+        const form = new FormData();
+        const blob = new Blob([new Uint8Array(buffer)], { type: cleanMime });
+        form.append("file", blob, `audio.${ext}`);
+        form.append("model", model);
+        form.append("response_format", "json");
+
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 30_000);
+        const res = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${groqKey}` },
+          body: form,
+          signal: controller.signal,
+          cache: "no-store",
+        });
+        clearTimeout(timer);
+
+        if (!res.ok) continue;
+        const data = (await res.json()) as { text?: string };
+        const text = data?.text?.trim();
+        if (text) return text;
+      } catch {
+        continue;
+      }
+    }
+  }
+  return null;
+}
+
 /**
- * Transcribe audio verbal recording using Gemini Multimodal capabilities.
+ * Transcribe audio verbal recording using Gemini Multimodal capabilities,
+ * falling back to Groq Whisper when Gemini is rate-limited.
  */
 export async function transcribeAudioWithGemini(buffer: Buffer, mimeType: string): Promise<string> {
   const cleanMime = mimeType.split(";")[0].trim();
-  const result = await generateWithFallback(
-    {
-      contents: [
-        {
-          inlineData: {
-            data: buffer.toString("base64"),
-            mimeType: cleanMime,
+  try {
+    const result = await generateWithFallback(
+      {
+        contents: [
+          {
+            inlineData: {
+              data: buffer.toString("base64"),
+              mimeType: cleanMime,
+            },
           },
-        },
-        {
-          text: "Transcribe the spoken audio in this verbal interview response. Return ONLY the literal transcript without any additional introduction, commentary, or formatting.",
-        },
-      ],
-    },
-    [MODEL_FLASH, MODEL_FLASH_LITE]
-  );
-  const text = result.text ?? "";
-  if (!text || text.trim().length === 0) {
-    throw new Error("We couldn't extract any readable text from the audio recording.");
+          {
+            text: "Transcribe the spoken audio in this verbal interview response. Return ONLY the literal transcript without any additional introduction, commentary, or formatting.",
+          },
+        ],
+      },
+      QUALITY_AND_MEDIA_MODELS
+    );
+    const text = result.text ?? "";
+    if (!text || text.trim().length === 0) {
+      throw new Error("We couldn't extract any readable text from the audio recording.");
+    }
+    return text.trim();
+  } catch (err) {
+    if (err instanceof AIError && (err.code === "rate_limit" || err.code === "no_api_key")) {
+      const whisperText = await transcribeAudioWithGroq(buffer, mimeType);
+      if (whisperText) return whisperText;
+    }
+    throw err;
   }
-  return text.trim();
 }
 
 export async function runSpeechAnalysis(
@@ -463,7 +711,7 @@ export async function runCodingOcrSolve(imageBase64: string): Promise<CodingOcrS
         maxOutputTokens: 4096,
         responseMimeType: "application/json",
       },
-      [MODEL_FLASH, MODEL_FLASH_LITE]
+      QUALITY_AND_MEDIA_MODELS
     );
     const text = result.text ?? "";
     if (!text.trim()) {
